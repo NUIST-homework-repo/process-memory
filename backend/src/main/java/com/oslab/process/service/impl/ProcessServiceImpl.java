@@ -1,10 +1,11 @@
 package com.oslab.process.service.impl;
 
+import com.oslab.process.algorithm.scheduling.SchedulingStrategy;
 import com.oslab.process.dto.CreateProcess;
+import com.oslab.process.dto.ProcessConfig;
 import com.oslab.process.dto.SimulationView;
 import com.oslab.process.dto.SimulationView.Event;
 import com.oslab.process.entity.ProcessControlBlock;
-import com.oslab.process.enums.ProcessState;
 import com.oslab.process.service.ProcessService;
 import com.oslab.process.tools.SimulationException;
 import org.springframework.stereotype.Service;
@@ -22,8 +23,7 @@ import static org.springframework.http.HttpStatus.*;
 @Service
 @SessionScope
 public class ProcessServiceImpl implements ProcessService {
-    private static final int QUANTUM = 3;
-    private static final int MAX_PROCESSES = 100;
+    private final SchedulingStrategy scheduler;
     private static final int MAX_EVENTS = 100;
 
     private final Map<Integer, ProcessControlBlock> processes = new LinkedHashMap<>();
@@ -34,23 +34,55 @@ public class ProcessServiceImpl implements ProcessService {
     private int clock;
     private int sliceUsed;
 
-    public ProcessServiceImpl() {
+    public ProcessServiceImpl(SchedulingStrategy scheduler) {
+        this.scheduler = scheduler;
         demo();
     }
 
     @Override
     public synchronized SimulationView snapshot() {
-        return new SimulationView(clock, QUANTUM, sliceUsed, List.copyOf(processes.values()),
+        return new SimulationView(clock, scheduler.quantum(), sliceUsed, List.copyOf(processes.values()),
                 List.copyOf(ready), List.copyOf(events));
     }
 
     @Override
+    public synchronized ProcessConfig exportConfig() {
+        if (processes.isEmpty()) {
+            throw new SimulationException(CONFLICT, "请先创建进程再导出配置");
+        }
+        return new ProcessConfig(processes.values().stream()
+                .map(p -> new CreateProcess(p.getName(), p.getPriority(), p.getTotalTime(), p.getMemoryMb()))
+                .toList());
+    }
+
+    @Override
+    public synchronized SimulationView importConfig(ProcessConfig config) {
+        var replacement = new LinkedHashMap<Integer, ProcessControlBlock>();
+        for (var request : config.processes()) {
+            int pid = replacement.size() + 1;
+            replacement.put(pid, newProcess(pid, request));
+        }
+        rewind();
+        processes.clear();
+        processes.putAll(replacement);
+        nextPid = processes.size() + 1;
+        ready.addAll(processes.keySet());
+        recordEvent("已导入 " + processes.size() + " 个进程");
+        dispatch();
+        return snapshot();
+    }
+
+    private ProcessControlBlock newProcess(int pid, CreateProcess request) {
+        return new ProcessControlBlock(pid, request.name().strip(), READY,
+                request.priority(), request.totalTime(), 0, request.memoryMb());
+    }
+
+    @Override
     public synchronized SimulationView create(CreateProcess request) {
-        if (processes.size() >= MAX_PROCESSES) {
+        if (processes.size() >= ProcessConfig.MAX_PROCESSES) {
             throw new SimulationException(CONFLICT, "最多保留 100 个进程，请先移除部分进程");
         }
-        var pcb = new ProcessControlBlock(nextPid++, request.name().strip(), READY,
-                request.priority(), request.totalTime(), 0, request.memoryMb());
+        var pcb = newProcess(nextPid++, request);
         enqueue(pcb);
         log(pcb, "创建并进入就绪队列");
         dispatch();
@@ -69,7 +101,7 @@ public class ProcessServiceImpl implements ProcessService {
         if (pcb.getState() == COMPLETED) {
             log(pcb, "执行完成");
             release();
-        } else if (sliceUsed == QUANTUM) {
+        } else if (scheduler.shouldYield(sliceUsed)) {
             log(pcb, "时间片用尽，返回就绪队列");
             enqueue(pcb);
             release();
@@ -150,7 +182,7 @@ public class ProcessServiceImpl implements ProcessService {
         create(new CreateProcess("图像渲染", 2, 16, 512));
         for (int i = 0; i < 15; i++) {
             if (clock == 8) {
-                block(3);
+                block(running);
             }
             step();
         }
@@ -174,8 +206,10 @@ public class ProcessServiceImpl implements ProcessService {
         if (running != null || ready.isEmpty()) {
             return;
         }
-        running = ready.removeFirst();
-        var pcb = processes.get(running).withState(ProcessState.RUNNING);
+        var next = scheduler.selectNext(ready.stream().map(processes::get).toList());
+        running = next.getPid();
+        ready.remove(running);
+        var pcb = next.withState(RUNNING);
         processes.put(running, pcb);
         log(pcb, "获得 CPU，开始运行");
     }

@@ -1,5 +1,6 @@
 package com.oslab.process;
 
+import com.oslab.process.algorithm.scheduling.RoundRobinStrategy;
 import com.oslab.process.dto.CreateProcess;
 import com.oslab.process.dto.SimulationView;
 import com.oslab.process.entity.ProcessControlBlock;
@@ -23,7 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class ProcessTests {
     private static final String API = "/api/processes";
-    private final ProcessServiceImpl service = new ProcessServiceImpl();
+    private final ProcessServiceImpl service = new ProcessServiceImpl(new RoundRobinStrategy());
 
     @Autowired
     private MockMvc mvc;

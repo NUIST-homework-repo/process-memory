@@ -1,17 +1,24 @@
 package com.oslab.process.controller;
 
 import com.oslab.process.dto.CreateProcess;
+import com.oslab.process.dto.ProcessConfig;
 import com.oslab.process.dto.SimulationView;
 import com.oslab.process.service.ProcessService;
+import com.oslab.process.tools.ProcessConfigReader;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/processes")
 public class ProcessController {
     private final ProcessService service;
+    private final ProcessConfigReader configReader;
 
-    public ProcessController(ProcessService service) {
+    public ProcessController(ProcessService service, ProcessConfigReader configReader) {
+        this.configReader = configReader;
         this.service = service;
     }
 
@@ -23,6 +30,23 @@ public class ProcessController {
     @PostMapping
     public SimulationView create(@Valid @RequestBody CreateProcess request) {
         return service.create(request);
+    }
+
+    @GetMapping("/config")
+    public ResponseEntity<ProcessConfig> exportConfig() {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=processes.json")
+                .body(service.exportConfig());
+    }
+
+    @PostMapping(value = "/config/preview", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ProcessConfig previewConfig(@RequestBody byte[] content) {
+        return configReader.read(content);
+    }
+
+    @PutMapping(value = "/config", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public SimulationView importConfig(@RequestBody byte[] content) {
+        return service.importConfig(configReader.read(content));
     }
 
     @PostMapping("/step")

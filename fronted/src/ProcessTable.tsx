@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import { ChevronDown, FileText, Globe, Database, Image, ListFilter, Plus, SquareTerminal,
-  TableProperties, Ellipsis, Boxes, Trash2, ListRestart } from 'lucide-react';
+  TableProperties, Ellipsis, Boxes, Trash2, ListRestart, Download, Upload } from 'lucide-react';
 import { pidLabel, states, type PCB, type State } from './simulation';
 
 type Props = {
@@ -10,6 +9,10 @@ type Props = {
   create: () => void;
   clear: () => void;
   demo: () => void;
+  importConfig: () => void;
+  exportConfig: () => void;
+  filter: string;
+  setFilter: (value: string) => void;
   busy: boolean;
 };
 
@@ -19,13 +22,15 @@ export function StateBadge({ state }: { state: State }) {
   return <span className={'badge ' + state.toLowerCase()}>{states[state]}</span>;
 }
 
-export function ProcessTable({ processes, inspect, changeState, create, clear, demo, busy }: Props) {
-  const [filter, setFilter] = useState('');
+export function ProcessTable({ processes, inspect, changeState, create, clear, demo, busy,
+  filter, setFilter, importConfig, exportConfig }: Props) {
   const rows = processes.filter(p => !filter || p.state === filter);
   return <section className="panel pcb">
     <div className="panel-head">
       <h2><TableProperties size={19}/>进程控制块 <span className="muted font-normal">(PCB)</span></h2>
-      <div className="flex items-center gap-2.5">
+      <div className="pcb-actions flex items-center gap-2.5">
+        <button className="btn" onClick={importConfig}><Upload/>导入配置</button>
+        <button className="btn" onClick={exportConfig} disabled={!processes.length}><Download/>导出配置</button>
         <label className="select btn">
           <ListFilter size={16}/>
           <select aria-label="筛选进程状态" value={filter} onChange={e => setFilter(e.target.value)}>

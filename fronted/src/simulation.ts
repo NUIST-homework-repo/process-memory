@@ -5,6 +5,7 @@ export const states = {
 };
 export type State = keyof typeof states;
 export type ProcessInput = { name: string; priority: number; totalTime: number; memoryMb: number };
+export type ProcessConfig = { processes: ProcessInput[] };
 export type PCB = ProcessInput & { pid: number; runTime: number; state: State };
 export type Simulation = {
   clock: number;
@@ -27,7 +28,7 @@ export function useSimulation() {
   const pending = useRef(false);
 
   // 上一次请求完成后再安排下一个 tick，避免慢请求造成时钟重叠。
-  const request = useCallback(async (path = '', method = 'POST', body?: ProcessInput) => {
+  const request = useCallback(async (path = '', method = 'POST', body?: ProcessInput | ProcessConfig) => {
     if (pending.current) return false;
     pending.current = true;
     setBusy(true);

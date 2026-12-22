@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Boxes, ChevronDown, CircleHelp, Cpu, Gauge, History, MemoryStick, Moon,
   Pause, Play, RotateCcw, SkipForward, Sun, Waypoints } from 'lucide-react';
-import { ended, pidLabel, useSimulation, type PCB, type ProcessInput } from './simulation';
+import { ended, pidLabel, useSimulation, type PCB, type ProcessInput, type ProcessConfig } from './simulation';
 import { Logo } from './Illustrations';
 import { Flow } from './Flow';
 import { CreateDialog, Modal } from './Modal';
 import { ProcessTable, StateBadge } from './ProcessTable';
+import { downloadConfig, ImportDialog } from './ProcessConfig';
 import './style.css';
 
 const prompts = {
@@ -17,7 +18,7 @@ const prompts = {
   remove: ['移除进程', '该进程及其 PCB 将从本次模拟中移除。此操作无法撤销。', '确认移除'],
 };
 type Action = keyof typeof prompts;
-type Dialog = Action | 'help' | 'create' | 'info' | 'later' | 'ready' | 'blocked';
+type Dialog = Action | 'help' | 'create' | 'info' | 'later' | 'ready' | 'blocked' | 'import';
 
 function App() {
   const { view, request, refresh, error, setError, playing, setPlaying, speed, setSpeed, busy } = useSimulation();
@@ -25,6 +26,7 @@ function App() {
   const [dialog, setDialog] = useState<Dialog>();
   const [selectedPid, setSelectedPid] = useState<number>();
   const [module, setModule] = useState('');
+  const [filter, setFilter] = useState('');
   const [expanded, setExpanded] = useState(false);
   const processes = view?.processes ?? [];
   const selected = processes.find(p => p.pid === selectedPid);
@@ -42,6 +44,24 @@ function App() {
   const inspect = (process: PCB) => open('info', process);
   async function act(path: string, method = 'POST', body?: ProcessInput) {
     if (await request(path, method, body)) close();
+  }
+  async function importConfig(config: ProcessConfig) {
+    if (await request('/config', 'PUT', config)) {
+      setFilter('');
+      close();
+    }
+  }
+  async function exportConfig() {
+    try {
+      const message = await downloadConfig();
+      if (message) {
+        setPlaying(false);
+        setError(message);
+      }
+    } catch {
+      setPlaying(false);
+      setError('无法下载配置，请检查后端连接后重试。');
+    }
   }
   function changeState(p: PCB) {
     void act('/' + p.pid + (p.state === 'BLOCKED' ? '/wake' : '/block'));
@@ -66,6 +86,7 @@ function App() {
           <p><b>模拟时钟</b>单步让当前进程执行 1 tick。1× 速度下每秒约执行 1 tick，暂停只会停止推进时钟。</p>
           <p><b>状态切换</b>单核 CPU 按就绪队列顺序分派，时间片为 {view?.quantum ?? 3} ticks。运行中的进程可手动阻塞，唤醒后回到就绪队尾。阻塞不会自动解除。</p>
           <p><b>进程控制块</b>点击进程名称或编号标签查看详情、终止或移除进程。优先级和内存仅记录需求，暂不参与调度和分配。</p>
+          <p><b>导入与导出</b>导出会保存全部进程的初始配置，包含筛选隐藏的进程。导入 JSON 后先预览，确认才会替换当前列表，并从第 0 个 tick 开始。</p>
           <p><b>示例与重置</b>新会话从示例的第 15 个 tick 开始。重置可从零观察，清空后可自行创建。模拟仅保留在当前后端会话中。</p>
         </div>
         <footer><button className="btn primary" onClick={close}>知道了</button></footer>
@@ -74,6 +95,7 @@ function App() {
         <p>「{module}」模块尚未实现，当前可使用进程模拟。</p>
         <footer><button className="btn primary" onClick={close}>返回进程模拟</button></footer>
       </Modal>;
+      case 'import': return <ImportDialog count={processes.length} busy={busy} close={close} apply={importConfig}/>;
       case 'create': return <CreateDialog busy={busy} close={close} create={data => void act('', 'POST', data)}/>;
       case 'ready':
       case 'blocked': {
@@ -157,7 +179,8 @@ function App() {
       </div>
       {view ? <>
         <Flow view={view} inspect={inspect} showQueue={open}/>
-        <ProcessTable processes={processes} inspect={inspect} changeState={changeState} busy={busy}
+        <ProcessTable filter={filter} setFilter={setFilter} importConfig={() => open('import')} exportConfig={exportConfig}
+          processes={processes} inspect={inspect} changeState={changeState} busy={busy}
           create={() => open('create')} clear={() => open('clear')} demo={() => open('demo')}/>
         <section className="panel logs">
           <button className="panel-head w-full" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>

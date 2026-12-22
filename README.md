@@ -33,6 +33,23 @@ npm run dev
 4. 唤醒 P03，选择 4× 并开始模拟。未进行其他操作时，时钟最终停在 52，5 个进程均完成。
 5. 点击重置，所有进程按创建顺序重新开始。点击清空进程后，可以自行创建进程。点击进程名称可查看详情、终止或移除进程。
 
+## JSON 进程配置
+
+在进程控制块表格上方点击「导出配置」，浏览器会下载 `processes.json`。文件包含当前列表中的全部进程，筛选条件不会影响导出。运行进度、状态、PID、时钟和日志不写入文件。服务器只在会话内存中维护模拟数据。
+
+点击「导入配置」会暂停模拟。选择 [示例配置](examples/processes.json) 或此前导出的文件，先核对预览，再点击「确认导入」。导入后按文件顺序从 1 开始分配 PID，时钟和进度归零，第一个进程获得 CPU。取消或校验失败会保留原列表与进度。需要继续自动运行时点击「开始模拟」。
+
+文件最大 1 MB，根对象的 `processes` 数组需包含 1–100 个进程。每项只包含以下四个必填字段，数值使用 JSON 整数。
+
+| 字段 | 含义 | 范围 |
+| --- | --- | --- |
+| `name` | 进程名称 | 非空，最多 24 个字符 |
+| `priority` | 优先级 | 1–10 |
+| `totalTime` | 所需 CPU 时间 | 1–9999 ticks |
+| `memoryMb` | 内存需求 | 1–65536 MB |
+
+预览使用 `POST /api/processes/config/preview`，确认使用 `PUT /api/processes/config`。两个接口均完整校验 JSON。导出使用 `GET /api/processes/config`。
+
 ## 模拟规则
 
 - 后端每次推进只执行一个进程的一个 tick。前端按所选速度连续请求单步，前一次返回后才安排下一次。暂停时，运行中的 PCB 仍占有模拟 CPU。
@@ -48,6 +65,10 @@ npm run dev
 | [ProcessControlBlock.java](backend/src/main/java/com/oslab/process/entity/ProcessControlBlock.java) | PCB 字段、状态更新与运行时间计算 |
 | [ProcessService.java](backend/src/main/java/com/oslab/process/service/ProcessService.java) | 进程操作接口与方法说明 |
 | [ProcessServiceImpl.java](backend/src/main/java/com/oslab/process/service/impl/ProcessServiceImpl.java) | 会话内进程表、就绪队列、时钟、分派与事件日志 |
+| [SchedulingStrategy.java](backend/src/main/java/com/oslab/process/algorithm/scheduling/SchedulingStrategy.java) | 调度策略接口，决定选取哪个进程以及何时让出 CPU |
+| [RoundRobinStrategy.java](backend/src/main/java/com/oslab/process/algorithm/scheduling/RoundRobinStrategy.java) | 固定 3 ticks 时间片的轮转策略 |
+| [ProcessConfigReader.java](backend/src/main/java/com/oslab/process/tools/ProcessConfigReader.java) | 配置解析与逐项校验 |
+| [ProcessConfig.tsx](fronted/src/ProcessConfig.tsx) | 文件下载、上传预览与覆盖确认 |
 | [ProcessController.java](backend/src/main/java/com/oslab/process/controller/ProcessController.java) | HTTP 接口 |
 | [simulation.ts](fronted/src/simulation.ts) | 快照类型、请求、播放控制 |
 | [Flow.tsx](fronted/src/Flow.tsx) | 进程状态流转图 |
@@ -63,3 +84,5 @@ npm run dev
 ```
 
 [自动化测试](backend/src/test/java/com/oslab/process/ProcessTests.java)覆盖时间片轮转、快照隔离、时间片边界完成、阻塞和唤醒、队列维护、示例运行、会话隔离与非法输入。
+
+[配置与调度策略测试](backend/src/test/java/com/oslab/process/ProcessConfigTests.java)覆盖配置往返、预览无副作用、错误输入不覆盖、进程数上限和调度策略替换。

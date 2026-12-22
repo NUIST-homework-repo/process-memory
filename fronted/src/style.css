@@ -220,3 +220,22 @@ dialog footer { display: flex; justify-content: flex-end; gap: 10px; margin-top:
   .pcb .table-foot { border-top: 1px solid var(--line); }
   .table-foot > div { gap: 12px; }
 }
+dialog .file-picker {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative;
+  padding: 20px 14px; border: 1px dashed var(--green); border-radius: 10px;
+  background: color-mix(in srgb, var(--green) 5%,var(--paper)); color: var(--green);
+}
+.file-picker:focus-within { outline: 2px solid var(--green); outline-offset: 3px; }
+.file-picker input { position: absolute; inset: 0; margin: 0; height: 100%; opacity: 0; cursor: pointer; }
+.preview-list { max-height: 30vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+.preview-list li { display: flex; gap: 14px; padding: 9px 14px; }
+.preview-list li + li { border-top: 1px solid var(--line); }
+@media (max-width: 825px) {
+  .pcb .panel-head { flex-wrap: wrap; }
+  .pcb-actions { width: 100%; flex-wrap: wrap; }
+}
+@media (max-width: 575px) {
+  .pcb-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pcb-actions .btn { padding-inline: 4px; }
+  .pcb-actions select { padding-inline: 26px; margin-inline: -26px; min-width: 0; }
+}

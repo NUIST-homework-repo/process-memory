@@ -1,0 +1,9 @@
+{
+  "processes": [
+    { "name": "代码编译", "priority": 2, "totalTime": 12, "memoryMb": 256 },
+    { "name": "数据处理", "priority": 3, "totalTime": 8, "memoryMb": 128 },
+    { "name": "文件读取", "priority": 1, "totalTime": 6, "memoryMb": 64 },
+    { "name": "网络请求", "priority": 4, "totalTime": 10, "memoryMb": 96 },
+    { "name": "图像渲染", "priority": 2, "totalTime": 16, "memoryMb": 512 }
+  ]
+}

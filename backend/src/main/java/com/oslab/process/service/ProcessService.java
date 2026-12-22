@@ -1,12 +1,19 @@
 package com.oslab.process.service;
 
 import com.oslab.process.dto.CreateProcess;
+import com.oslab.process.dto.ProcessConfig;
 import com.oslab.process.dto.SimulationView;
 
 /** 管理当前浏览器会话中的 PCB、就绪队列与模拟时钟。每次操作返回完整快照。 */
 public interface ProcessService {
     /** 查看当前状态，不推进时钟。 */
     SimulationView snapshot();
+
+    /** 按创建顺序导出全部进程的初始配置。 */
+    ProcessConfig exportConfig();
+
+    /** 用已校验的进程列表整体替换当前配置，并从零开始模拟。 */
+    SimulationView importConfig(ProcessConfig config);
 
     /** 分配 PID 并创建进程，CPU 空闲时立即分派。 */
     SimulationView create(CreateProcess request);
