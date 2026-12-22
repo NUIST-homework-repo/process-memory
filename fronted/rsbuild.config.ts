@@ -8,6 +8,9 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 3000,
-    proxy: { '/api': 'http://127.0.0.1:8080' },
+    proxy: {
+      ...(process.env.SCHEDULING_API ? { '/api/scheduling': process.env.SCHEDULING_API } : {}),
+      '/api': 'http://127.0.0.1:8080',
+    },
   },
 });

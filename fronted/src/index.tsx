@@ -1,14 +1,13 @@
-import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Boxes, ChevronDown, CircleHelp, Cpu, Gauge, History, MemoryStick, Moon,
-  Pause, Play, RotateCcw, SkipForward, Sun, Waypoints } from 'lucide-react';
 import { ended, pidLabel, useSimulation, type PCB, type ProcessInput, type ProcessConfig } from './simulation';
-import { Logo } from './Illustrations';
 import { Flow } from './Flow';
 import { CreateDialog, Modal } from './Modal';
 import { ProcessTable, StateBadge } from './ProcessTable';
 import { downloadConfig, ImportDialog } from './ProcessConfig';
 import './style.css';
+import { Scheduling, ScheduleHelp } from './scheduling/Scheduling';
 
 const prompts = {
   reset: ['重置模拟', '保留所有进程配置，清零时钟、运行进度和日志。所有进程将按创建顺序重新运行。', '确认重置'],
@@ -22,6 +21,8 @@ type Dialog = Action | 'help' | 'create' | 'info' | 'later' | 'ready' | 'blocked
 
 function App() {
   const { view, request, refresh, error, setError, playing, setPlaying, speed, setSpeed, busy } = useSimulation();
+  const [scheduling, setScheduling] = useState(location.hash === '#scheduling');
+  const [visited, setVisited] = useState(scheduling);
   const [dark, setDark] = useState(false);
   const [dialog, setDialog] = useState<Dialog>();
   const [selectedPid, setSelectedPid] = useState<number>();
@@ -33,6 +34,20 @@ function App() {
   const active = processes.some(p => p.state === 'RUNNING');
   const waiting = processes.some(p => p.state === 'BLOCKED');
   const status = playing ? '模拟中' : active ? '已暂停' : waiting ? '等待唤醒' : processes.length ? '已结束' : '未开始';
+
+  useEffect(() => {
+    function navigate() {
+      setPlaying(false);
+      setDialog(undefined);
+      setScheduling(location.hash === '#scheduling');
+      if (location.hash === '#scheduling') setVisited(true);
+    }
+    window.addEventListener('hashchange', navigate);
+    return () => window.removeEventListener('hashchange', navigate);
+  }, [setPlaying]);
+  useEffect(() => {
+    document.title = (scheduling ? '进程调度' : '进程模拟') + ' · OS Lab';
+  }, [scheduling]);
 
   function open(next: Dialog, process?: PCB) {
     setPlaying(false);
@@ -74,26 +89,26 @@ function App() {
   }
 
   function dialogContent() {
-    if (error && view) return <Modal title="操作未完成" close={() => setError('')}>
+    if (!scheduling && error && view) return <Modal title="操作未完成" close={() => setError('')}>
       <p>{error}</p>
       <footer><button className="btn" onClick={() => setError('')}>关闭</button>
         <button className="btn primary" onClick={() => { close(); void refresh(); }}>刷新状态</button></footer>
     </Modal>;
     if (!dialog) return null;
     switch (dialog) {
-      case 'help': return <Modal title="进程模拟说明" close={close}>
+      case 'help': return scheduling ? <ScheduleHelp close={close}/> : <Modal title="进程模拟说明" close={close}>
         <div className="help space-y-4">
           <p><b>模拟时钟</b>单步让当前进程执行 1 tick。1× 速度下每秒约执行 1 tick，暂停只会停止推进时钟。</p>
           <p><b>状态切换</b>单核 CPU 按就绪队列顺序分派，时间片为 {view?.quantum ?? 3} ticks。运行中的进程可手动阻塞，唤醒后回到就绪队尾。阻塞不会自动解除。</p>
-          <p><b>进程控制块</b>点击进程名称或编号标签查看详情、终止或移除进程。优先级和内存仅记录需求，暂不参与调度和分配。</p>
+          <p><b>进程控制块</b>点击进程名称或编号查看详情、终止或移除进程。优先级和内存仅记录需求，暂不参与调度和分配。</p>
           <p><b>导入与导出</b>导出会保存全部进程的初始配置，包含筛选隐藏的进程。导入 JSON 后先预览，确认才会替换当前列表，并从第 0 个 tick 开始。</p>
           <p><b>示例与重置</b>新会话从示例的第 15 个 tick 开始。重置可从零观察，清空后可自行创建。模拟仅保留在当前后端会话中。</p>
         </div>
         <footer><button className="btn primary" onClick={close}>知道了</button></footer>
       </Modal>;
       case 'later': return <Modal title={module} close={close}>
-        <p>「{module}」模块尚未实现，当前可使用进程模拟。</p>
-        <footer><button className="btn primary" onClick={close}>返回进程模拟</button></footer>
+        <p>「{module}」模块尚未实现，当前可使用进程模拟和进程调度。</p>
+        <footer><button className="btn primary" onClick={close}>返回</button></footer>
       </Modal>;
       case 'import': return <ImportDialog count={processes.length} busy={busy} close={close} apply={importConfig}/>;
       case 'create': return <CreateDialog busy={busy} close={close} create={data => void act('', 'POST', data)}/>;
@@ -152,36 +167,35 @@ function App() {
   return <div className={'app' + (dark ? ' dark' : '')}>
     <header>
       <div className="shell">
-        <div className="brand flex items-center gap-2"><Logo/>OS Lab</div>
+        <div className="brand">操作系统实验</div>
         <nav>
-          <button aria-current="page"><Cpu/>进程模拟</button>
-          {([['进程调度', Waypoints], ['内存管理', MemoryStick], ['集成模拟', Boxes]] as const)
-            .map(([name, Icon]) => <button key={name} onClick={() => {setModule(name); open('later');}}><Icon/>{name}</button>)}
+          <button aria-current={!scheduling ? 'page' : undefined} onClick={() => { location.hash = 'processes'; }}>进程模拟</button>
+          <button aria-current={scheduling ? 'page' : undefined} onClick={() => { location.hash = 'scheduling'; }}>进程调度</button>
+          {['内存管理', '集成模拟']
+            .map(name => <button key={name} onClick={() => {setModule(name); open('later');}}>{name}</button>)}
         </nav>
         <div className="tools flex items-center gap-3">
-          <button className="icon" aria-label={dark ? '切换浅色' : '切换深色'} onClick={() => setDark(!dark)}>{dark ? <Sun/> : <Moon/>}</button>
+          <button aria-label={dark ? '切换浅色' : '切换深色'} onClick={() => setDark(!dark)}>{dark ? '浅色' : '深色'}</button>
           <span className="divider"/>
-          <button className="flex items-center gap-1.5" onClick={() => open('help')}><CircleHelp/>使用说明</button>
+          <button onClick={() => open('help')}>使用说明</button>
         </div>
       </div>
     </header>
-    <main className="shell">
+    {visited && <Scheduling source={processes} visible={scheduling} suspended={!!dialog}/>}
+    {!scheduling && <main className="shell">
       <div className="toolbar">
         <div className="flex items-center gap-3">
           <h1>进程模拟</h1>
           {view && <span className={'status ' + (playing ? 'active' : '')} aria-live="polite">{status}</span>}
         </div>
         <div className="controls flex items-center gap-2.5">
-          <label className="select btn">
-            <Gauge size={17}/>
-            <select value={speed} aria-label="模拟速度" onChange={e => setSpeed(Number(e.target.value))}>
-              {[0.5, 1, 2, 4].map(n => <option key={n} value={n}>{n}×</option>)}
-            </select><ChevronDown size={14}/>
-          </label>
-          <button className="btn" disabled={!processes.length || busy} onClick={() => open('reset')}><RotateCcw/>重置</button>
-          <button className="btn" disabled={!active || busy || playing} onClick={() => void request('/step')}><SkipForward/>单步</button>
+          <select className="btn" value={speed} aria-label="模拟速度" onChange={e => setSpeed(Number(e.target.value))}>
+            {[0.5, 1, 2, 4].map(n => <option key={n} value={n}>{n}×</option>)}
+          </select>
+          <button className="btn" disabled={!processes.length || busy} onClick={() => open('reset')}>重置</button>
+          <button className="btn" disabled={!active || busy || playing} onClick={() => void request('/step')}>单步</button>
           <button className="btn primary start" disabled={!active} onClick={() => setPlaying(!playing)}>
-            {playing ? <Pause fill="currentColor"/> : <Play fill="currentColor"/>}{playing ? '暂停模拟' : '开始模拟'}
+            {playing ? '暂停模拟' : '开始模拟'}
           </button>
         </div>
       </div>
@@ -192,7 +206,7 @@ function App() {
           create={() => open('create')} clear={() => open('clear')} demo={() => open('demo')}/>
         <section className="panel logs">
           <button className="panel-head w-full" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            <span className="log-title"><History size={19}/>事件日志</span>
+            <span className="log-title">事件日志</span>
             {view.events[0] && <span className="muted truncate text-sm">{!expanded && 'T=' + view.events[0].clock + '　' + view.events[0].message}</span>}
             <ChevronDown size={18} className={expanded ? 'rotate-180' : ''}/>
           </button>
@@ -202,7 +216,7 @@ function App() {
       </> : <div className="panel empty">
         {error ? <><p>{error}</p><button className="btn mt-4" onClick={() => void refresh()}>重新连接</button></> : '正在加载进程…'}
       </div>}
-    </main>
+    </main>}
     {dialogContent()}
   </div>;
 }

@@ -1,6 +1,6 @@
-# OS Lab · 进程模拟
+# OS Lab · 进程模拟与调度
 
-当前可在浏览器中操作进程模拟。后端已建立课题一四个模块的对象模型。进程调度、内存管理和集成模拟的独立页面及其操作接口尚未开放。
+目前可以在浏览器中操作进程模拟和进程调度。内存管理和集成模拟已建立对象模型，独立页面及操作接口尚未开放。
 
 ## 本地运行
 
@@ -21,11 +21,11 @@ npm ci
 npm run dev
 ```
 
-打开 [进程模拟](http://127.0.0.1:3000/)。Rsbuild 将同源的 `/api` 请求转发到 `127.0.0.1:8080`。后端使用 Spring Boot 3.5.16，前端使用 React、TypeScript、Rsbuild 和 Tailwind CSS。
+打开 [进程模拟](http://127.0.0.1:3000/) 或 [进程调度](http://127.0.0.1:3000/#scheduling)。Rsbuild 将同源的 `/api` 请求转发到 `127.0.0.1:8080`。后端使用 Spring Boot 3.5.16，前端使用 React、TypeScript、Rsbuild 和 Tailwind CSS。
 
-数据只保存在 Spring 的 HTTP 会话内存里，无需数据库。刷新页面会重新获取当前会话的快照，自动推进会暂停。会话过期或后端重启后会重新载入示例。同一个浏览器会话的标签页共享进程，请在一个标签页开启自动运行，避免重复推进。
+两个模块都无需数据库。进程模拟的数据只保存在 Spring 的 HTTP 会话内存里。刷新页面会重新获取当前会话的快照，自动推进会暂停。会话过期或后端重启后会重新载入示例。同一个浏览器会话的标签页共享进程，请在一个标签页开启自动运行，避免重复推进。
 
-## 演示步骤
+## 进程模拟演示
 
 1. 新会话展示第 15 个 tick 的示例。P01 已执行 4 个 tick，P02、P04、P05 就绪，P03 等待 I/O。下方事件日志可以展开。
 2. 连续单步两次。P01 当前时间片用尽，回到队尾，P02 获得 CPU。此时模拟时钟为 17。
@@ -50,13 +50,43 @@ npm run dev
 
 预览使用 `POST /api/processes/config/preview`，确认使用 `PUT /api/processes/config`。两个接口均完整校验 JSON。导出使用 `GET /api/processes/config`。
 
-## 模拟规则
+## 进程模拟规则
 
 - 后端每次推进只执行一个进程的一个 tick。前端按所选速度连续请求单步，前一次返回后才安排下一次。暂停时，运行中的 PCB 仍占有模拟 CPU。
 - 采用单 CPU、固定 3 ticks 时间片。就绪进程按入队顺序获得 CPU。所需时间耗尽时优先完成，即使恰好到达时间片边界也不会再次排队。
 - 只有运行中的进程可以阻塞，阻塞后需要手动唤醒。如果 CPU 空闲且就绪队列为空，时钟停止推进。创建或唤醒进程时，空闲 CPU 会立即分派。
 - 优先级为 1–10，数值越小优先级越高。所需时间为 1–9999 ticks，内存需求为 1–65536 MB。当前模块仅记录优先级和内存需求。
 - 终止和正常完成均保留 PCB，移除会删除 PCB。每个会话最多保留 100 个 PCB 和最近 100 条事件。
+
+## 进程调度实验
+
+1. 在「进程调度」中点击「配置实验」，编辑进程或从进程模拟复制列表。复制时使用进程原始的 CPU 总时间和到达时刻，按列表顺序重新分配 PID。缺少截止时刻时，默认取到达时刻加上所有进程所需 CPU 时间之和。
+2. 点击「应用并比较」。后端在独立时钟上依次运行五种算法，一次返回全部时序和最终指标。切换算法时保持当前回放时刻，方便观察同一时刻 CPU 分配给了哪个进程。
+3. 选择 RR，使用默认示例单步三次。时钟到达 3 时，P01 已用完时间片，P02 开始运行。切换到 SJF，此时 P01 仍在运行。点击时序图色块定位到该段起点，或拖动滑块、倍速回放、跳过空闲区间。超过 120 ticks 的时序图每段显示至多 60 ticks。
+4. 进程明细中的状态、已运行时间和 LLF 松弛度随回放更新。完成时刻、周转时间和对比表始终展示完整运行结果。切换模块会暂停回放并保留实验，刷新网页会恢复调度示例。调度实验不会改动进程模拟的会话。
+
+| 算法 | 选择与抢占规则 |
+| --- | --- |
+| FCFS 先来先服务 | 按到达顺序运行到完成，同时到达按输入顺序 |
+| SJF 短作业优先 | 在已到达的进程中选取所需时间最短者，非抢占，等长时按入队顺序 |
+| RR 时间片轮转 | 时间片默认 3 ticks，边界处先接收新到达进程，再把未完成的当前进程放到队尾 |
+| EDF 最早截止时间优先 | 优先执行绝对截止时刻最早的进程 |
+| LLF 最低松弛度优先 | 每个 tick 根据截止时刻、当前时刻与剩余 CPU 时间重新比较松弛度 |
+
+实时算法只在候选进程更紧急时抢占。CPU 空闲且紧迫程度相同时，优先选择到达更早、PID 更小的进程。五种算法都会统计超期数，只有 EDF 和 LLF 使用截止时刻作调度决策。恰好在截止时刻完成视为按期，超期任务仍执行到完成。
+
+### 调度对比接口
+
+在仓库根目录运行下列命令，向后端发送与页面默认值一致的[调度示例](examples/scheduling.json)。
+
+```sh
+curl -sS -H 'Content-Type: application/json' \
+  --data-binary @examples/scheduling.json http://127.0.0.1:8080/api/scheduling/compare
+```
+
+`POST /api/scheduling/compare` 接收时间片 `quantum`（1–9999）和 `processes`（1–100 个进程）。每项包含非空名称 `name`（最多 24 个字符）、到达时刻 `arrivalTime`（0–999999）、所需时间 `totalTime`（1–9999）和绝对截止时刻 `deadline`（不早于到达时刻，最大 1999999）。所有时间参数均为整数。该请求与第一模块的四字段进程配置分开使用。
+
+响应数组的每一项包含算法名称 `algorithm`、执行区间 `timeline`、各进程完成明细 `processes`、平均周转时间 `averageTurnaroundTime`、平均带权周转时间 `averageWeightedTurnaroundTime` 和超期数 `missedDeadlines`。
 
 ## 课题一的对象关系
 
@@ -91,7 +121,7 @@ classDiagram
 
 `IntegratedSimulation` 复制输入进程，让不同实验的页表、物理内存和时钟相互独立。每次由外部策略指定运行 PID。缺页时优先使用空闲页框，内存已满时需要策略提供换出的页框号。当前模型将缺页处理计入本次访存，不单独模拟磁盘 I/O 延迟。换出时记录原进程、页号与写回标记。进程完成时释放其驻留页。缺页率为缺页次数除以读写次数，纯计算指令不计入访存次数。
 
-调度算法枚举覆盖 FCFS、SJF、RR、EDF、LLF，置换算法枚举覆盖 OPT、LRU、Clock。当前自动调度仅接入 RR。其余策略、实时输入、访存指令输入和跨算法比较界面留给对应模块。现有四字段 JSON 格式保持不变。
+置换算法枚举覆盖 OPT、LRU、Clock。具体置换策略、访存指令输入和调度与内存联动界面留给后续模块。
 
 ## 代码入口
 
@@ -104,7 +134,9 @@ classDiagram
 | [ProcessService.java](backend/src/main/java/com/oslab/process/service/ProcessService.java) | 进程操作接口与方法说明 |
 | [ProcessServiceImpl.java](backend/src/main/java/com/oslab/process/service/impl/ProcessServiceImpl.java) | 会话内进程表、就绪队列、时钟、分派与事件日志 |
 | [SchedulingStrategy.java](backend/src/main/java/com/oslab/process/algorithm/scheduling/SchedulingStrategy.java) | 调度策略接口，决定选取哪个进程以及何时让出 CPU |
-| [RoundRobinStrategy.java](backend/src/main/java/com/oslab/process/algorithm/scheduling/RoundRobinStrategy.java) | 固定 3 ticks 时间片的轮转策略 |
+| [RoundRobinStrategy.java](backend/src/main/java/com/oslab/process/algorithm/scheduling/RoundRobinStrategy.java) | 进程模拟固定 3 ticks，调度实验可配置时间片 |
+| [SchedulingServiceImpl.java](backend/src/main/java/com/oslab/process/service/impl/SchedulingServiceImpl.java) | 模拟进程到达、分派、抢占与完成，生成五种算法的对比结果 |
+| [Scheduling.tsx](fronted/src/scheduling/Scheduling.tsx) | 调度实验、时序回放与指标对比 |
 | [ProcessConfigReader.java](backend/src/main/java/com/oslab/process/tools/ProcessConfigReader.java) | 配置解析与逐项校验 |
 | [ProcessConfig.tsx](fronted/src/ProcessConfig.tsx) | 文件下载、上传预览与覆盖确认 |
 | [ProcessController.java](backend/src/main/java/com/oslab/process/controller/ProcessController.java) | HTTP 接口 |
@@ -126,3 +158,5 @@ classDiagram
 [配置与调度策略测试](backend/src/test/java/com/oslab/process/ProcessConfigTests.java)覆盖配置往返、预览无副作用、错误输入不覆盖、进程数上限和调度策略替换。
 
 [对象模型测试](backend/src/test/java/com/oslab/process/ProcessModelTests.java)演示进程到达、指令边界、同一虚拟地址的进程隔离、跨进程换页、统计计算和实时任务的空闲区间。
+
+[调度实验测试](backend/src/test/java/com/oslab/process/SchedulingTests.java)覆盖五种算法的调度顺序、时间片边界、抢占、超期、空闲区间、指标和接口校验，并通过随机进程组检查 CPU 用时与完成时刻。

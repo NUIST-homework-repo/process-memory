@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { FileJson, Upload } from 'lucide-react';
 import { Modal } from './Modal';
 import { pidLabel, type ProcessConfig } from './simulation';
 
@@ -62,7 +61,6 @@ export function ImportDialog({ count, busy, close, apply }: Props) {
           event.currentTarget.value = '';
           if (file) void selectFile(file);
         }}/>
-      <FileJson size={26}/>
       <span className="truncate max-w-full">{fileName || '选择 JSON 文件'}</span>
       <span className="muted text-xs">{checking ? '正在校验…' : fileName ? '点击重新选择' : '最多 100 个进程，文件不超过 1 MB'}</span>
     </label>
@@ -84,7 +82,7 @@ export function ImportDialog({ count, busy, close, apply }: Props) {
     <footer>
       <button className="btn" disabled={busy} onClick={close}>取消</button>
       <button className="btn primary" disabled={!preview || busy} onClick={() => preview && apply(preview)}>
-        <Upload/>{busy ? '请稍候' : '确认导入'}
+        {busy ? '请稍候' : '确认导入'}
       </button>
     </footer>
   </Modal>;

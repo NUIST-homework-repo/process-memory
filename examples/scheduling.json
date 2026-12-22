@@ -1,0 +1,10 @@
+{
+  "quantum": 3,
+  "processes": [
+    { "name": "代码编译", "arrivalTime": 0, "totalTime": 7, "deadline": 16 },
+    { "name": "数据处理", "arrivalTime": 1, "totalTime": 4, "deadline": 8 },
+    { "name": "文件读取", "arrivalTime": 2, "totalTime": 2, "deadline": 5 },
+    { "name": "网络请求", "arrivalTime": 4, "totalTime": 5, "deadline": 21 },
+    { "name": "图像渲染", "arrivalTime": 6, "totalTime": 3, "deadline": 13 }
+  ]
+}

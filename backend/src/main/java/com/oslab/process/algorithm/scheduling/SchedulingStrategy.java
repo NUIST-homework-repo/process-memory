@@ -3,14 +3,23 @@ package com.oslab.process.algorithm.scheduling;
 import com.oslab.process.entity.ProcessControlBlock;
 import java.util.List;
 
-/** 调度策略只做选择，进程表和队列由模拟服务维护。 */
+/** 调度策略只负责选取进程和决定何时让出 CPU。候选列表按入队顺序排列。 */
 public interface SchedulingStrategy {
-    /** 从按入队顺序排列的非空就绪列表中选择下一个进程。 */
+    /** 从非空的候选列表中选取下一个进程。 */
     ProcessControlBlock selectNext(List<ProcessControlBlock> ready);
 
-    /** 判断当前进程执行一个 tick 后是否应让出 CPU。 */
-    boolean shouldYield(int sliceUsed);
+    /** 到达时间片边界时让出 CPU，无时间片的算法默认运行到完成。 */
+    default boolean shouldYield(int sliceUsed) {
+        return false;
+    }
 
-    /** 返回每次分派的时间片长度，单位为 tick。 */
-    int quantum();
+    /** 实时策略在时钟边界选择抢占者，无需抢占时返回 null。 */
+    default ProcessControlBlock preemptingProcess(ProcessControlBlock running, List<ProcessControlBlock> ready) {
+        return null;
+    }
+
+    /** 获取时间片长度，零表示算法不使用时间片。 */
+    default int quantum() {
+        return 0;
+    }
 }
