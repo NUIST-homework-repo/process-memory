@@ -28,9 +28,32 @@ public class ProcessControlBlock {
     /** 进程申请的内存大小，单位为 MB。 */
     private final int memoryMb;
 
-    /** 根据进程配置和当前运行进度创建 PCB 快照。 */
-    public ProcessControlBlock(int pid, String name, ProcessState state, int priority,
-                               int totalTime, int runTime, int memoryMb) {
+    /** 进程进入系统的模拟时刻，单位为 tick。 */
+    private final int arrivalTime;
+
+    /** 正常执行完毕的模拟时刻，未完成或被手动终止时为 null。 */
+    private final Integer finishTime;
+
+    /** 实时进程的绝对截止时刻，普通进程为 null。 */
+    private final Integer deadline;
+
+    /** 创建一个尚未执行的就绪进程，指定到达时刻及可选的截止时刻。 */
+    public ProcessControlBlock(int pid, String name, int priority, int totalTime, int memoryMb,
+                               int arrivalTime, Integer deadline) {
+        this(pid, name, ProcessState.READY, priority, totalTime, 0, memoryMb, arrivalTime, null, deadline);
+    }
+
+    /** 创建状态快照，运行时间和完成时刻只能由模拟执行过程更新。 */
+    private ProcessControlBlock(int pid, String name, ProcessState state, int priority,
+                                int totalTime, int runTime, int memoryMb, int arrivalTime,
+                                Integer finishTime, Integer deadline) {
+        if (pid <= 0 || totalTime <= 0 || memoryMb <= 0 || arrivalTime < 0
+                || (deadline != null && deadline < arrivalTime)) {
+            throw new IllegalArgumentException("进程编号、执行时间、内存大小或时间范围无效");
+        }
+        this.arrivalTime = arrivalTime;
+        this.finishTime = finishTime;
+        this.deadline = deadline;
         this.pid = pid;
         this.name = name;
         this.state = state;
@@ -75,24 +98,70 @@ public class ProcessControlBlock {
         return memoryMb;
     }
 
-    /** 只改变状态，保留进程运行进度及全部配置。 */
-    public ProcessControlBlock withState(ProcessState next) {
-        return new ProcessControlBlock(pid, name, next, priority, totalTime, runTime, memoryMb);
+    /** 获取到达时刻。 */
+    public int getArrivalTime() {
+        return arrivalTime;
     }
 
-    /** 消耗一个 CPU 周期，达到所需时间时立即转为完成状态。 */
-    public ProcessControlBlock executeTick() {
-        if (state != ProcessState.RUNNING || runTime >= totalTime) {
-            throw new IllegalStateException("只有运行中的进程可以执行");
+    /** 获取正常完成时刻。 */
+    public Integer getFinishTime() {
+        return finishTime;
+    }
+
+    /** 获取绝对截止时刻。 */
+    public Integer getDeadline() {
+        return deadline;
+    }
+
+    /** 获取下一条指令的下标。每成功执行一个 tick，程序计数器前进一位。 */
+    public int getProgramCounter() {
+        return runTime;
+    }
+
+    /** 获取剩余 CPU 时间。 */
+    public int getRemainingTime() {
+        return totalTime - runTime;
+    }
+
+    /** 计算实时进程在给定时刻的松弛度，负值表示剩余时间不足。 */
+    public Integer laxityAt(int clock) {
+        return deadline == null ? null : deadline - clock - getRemainingTime();
+    }
+
+    /** 获取正常完成进程的周转时间，包含等待和阻塞时间。 */
+    public Integer getTurnaroundTime() {
+        return finishTime == null ? null : finishTime - arrivalTime;
+    }
+
+    /** 计算周转时间与所需 CPU 总时间的比值。 */
+    public Double getWeightedTurnaroundTime() {
+        return finishTime == null ? null : (double) getTurnaroundTime() / totalTime;
+    }
+
+    /** 切换活动进程的状态，完成状态只能通过执行最后一条指令获得。 */
+    ProcessControlBlock withState(ProcessState next) {
+        if (state == ProcessState.COMPLETED || state == ProcessState.TERMINATED || next == ProcessState.COMPLETED) {
+            throw new IllegalStateException("不允许的进程状态转换");
+        }
+        return new ProcessControlBlock(pid, name, next, priority, totalTime, runTime, memoryMb,
+                arrivalTime, null, deadline);
+    }
+
+    /** 从指定时刻开始执行一个周期，最后一条指令结束时记录完成时刻。 */
+    ProcessControlBlock executeTick(int clock) {
+        if (state != ProcessState.RUNNING || clock < arrivalTime + runTime) {
+            throw new IllegalStateException("当前时刻无法执行该进程");
         }
         int elapsed = runTime + 1;
-        ProcessState next = elapsed == totalTime ? ProcessState.COMPLETED : state;
-        return new ProcessControlBlock(pid, name, next, priority, totalTime, elapsed, memoryMb);
+        boolean complete = elapsed == totalTime;
+        return new ProcessControlBlock(pid, name, complete ? ProcessState.COMPLETED : state,
+                priority, totalTime, elapsed, memoryMb, arrivalTime, complete ? clock + 1 : null, deadline);
     }
 
-    /** 清零运行时间，恢复为初始就绪状态。 */
-    public ProcessControlBlock reset() {
-        return new ProcessControlBlock(pid, name, ProcessState.READY, priority, totalTime, 0, memoryMb);
+    /** 从指定时刻重新开始，保留原先从到达到截止的时间跨度。 */
+    ProcessControlBlock reset(int arrival) {
+        Integer newDeadline = deadline == null ? null : arrival + (deadline - arrivalTime);
+        return new ProcessControlBlock(pid, name, priority, totalTime, memoryMb, arrival, newDeadline);
     }
 
     /** 比较两个 PCB 快照的全部字段。 */
@@ -106,12 +175,14 @@ public class ProcessControlBlock {
         }
         return pid == pcb.pid && Objects.equals(name, pcb.name) && state == pcb.state
                 && priority == pcb.priority && totalTime == pcb.totalTime
-                && runTime == pcb.runTime && memoryMb == pcb.memoryMb;
+                && runTime == pcb.runTime && memoryMb == pcb.memoryMb
+                && arrivalTime == pcb.arrivalTime && Objects.equals(finishTime, pcb.finishTime)
+                && Objects.equals(deadline, pcb.deadline);
     }
 
     /** 根据快照的全部字段计算哈希值，与相等判断保持一致。 */
     @Override
     public int hashCode() {
-        return Objects.hash(pid, name, state, priority, totalTime, runTime, memoryMb);
+        return Objects.hash(pid, name, state, priority, totalTime, runTime, memoryMb, arrivalTime, finishTime, deadline);
     }
 }

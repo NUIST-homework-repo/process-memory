@@ -1,6 +1,6 @@
 # OS Lab · 进程模拟
 
-当前实现课题一的第一个模块。进程调度、内存管理和集成模拟仅预留导航入口。
+当前可在浏览器中操作进程模拟。后端已建立课题一四个模块的对象模型。进程调度、内存管理和集成模拟的独立页面及其操作接口尚未开放。
 
 ## 本地运行
 
@@ -58,10 +58,48 @@ npm run dev
 - 优先级为 1–10，数值越小优先级越高。所需时间为 1–9999 ticks，内存需求为 1–65536 MB。当前模块仅记录优先级和内存需求。
 - 终止和正常完成均保留 PCB，移除会删除 PCB。每个会话最多保留 100 个 PCB 和最近 100 条事件。
 
+## 课题一的对象关系
+
+```mermaid
+classDiagram
+    Process "1" *-- "1" ProcessControlBlock : 当前控制块
+    Process "1" *-- "1..*" Instruction : 程序
+    Process "1" *-- "1" PageTable : 独立页表
+    PageTable "1" *-- "0..*" PageTableEntry : 页号索引
+    PhysicalMemory "1" *-- "1..*" MemoryFrame : 物理页框
+    MemoryFrame "0..1" --> "0..1" PageTableEntry : 当前驻留页
+    IntegratedSimulation "1" --> "1" SimulationConfig : 实验参数
+    IntegratedSimulation "1" *-- "*" Process : 进程副本
+    IntegratedSimulation "1" *-- "1" PhysicalMemory : 共享内存
+    IntegratedSimulation "1" *-- "*" ExecutionSlice : 调度时序
+    IntegratedSimulation "1" *-- "*" MemoryAccess : 访存历史
+    IntegratedSimulation ..> SimulationMetrics : 计算指标
+```
+
+### 进程与调度
+
+进程表按 PID 保存 `Process`。进程切换状态或执行指令时会生成新的 PCB，已经发给前端的快照保持不变。调度器只读取 PCB。现有 JSON 中的 `totalTime` 会生成相同数量的计算指令，每成功执行一条，程序计数器和已运行时间各增加 1。阻塞、等待和访存失败都不推进程序计数器。
+
+- 在模拟中途创建进程时，到达时刻为当前时钟。重置和导入进程列表时，所有进程从时刻 0 到达。
+- 正常完成时，周转时间等于完成时刻减去到达时刻。带权周转时间等于周转时间除以所需 CPU 总时间。两项平均值只统计正常完成的进程。
+- 实时进程的松弛度等于绝对截止时刻减去当前时刻，再减去剩余 CPU 时间。普通进程没有截止时刻。
+- `ExecutionSlice` 使用左闭右开区间记录连续执行时段，空闲区间的 PID 为 null。
+
+### 分页与集成
+
+`Instruction` 支持计算、读和写。虚拟地址按字节计，模拟中 1 MB 按 1,048,576 字节换算。每个进程维护稀疏页表，首次访问时才建立页表项。页号和偏移分别是虚拟地址除以页大小的商和余数。物理地址等于页框号乘以页大小再加偏移。
+
+`IntegratedSimulation` 复制输入进程，让不同实验的页表、物理内存和时钟相互独立。每次由外部策略指定运行 PID。缺页时优先使用空闲页框，内存已满时需要策略提供换出的页框号。当前模型将缺页处理计入本次访存，不单独模拟磁盘 I/O 延迟。换出时记录原进程、页号与写回标记。进程完成时释放其驻留页。缺页率为缺页次数除以读写次数，纯计算指令不计入访存次数。
+
+调度算法枚举覆盖 FCFS、SJF、RR、EDF、LLF，置换算法枚举覆盖 OPT、LRU、Clock。当前自动调度仅接入 RR。其余策略、实时输入、访存指令输入和跨算法比较界面留给对应模块。现有四字段 JSON 格式保持不变。
+
 ## 代码入口
 
 | 文件 | 职责 |
 | --- | --- |
+| [Process.java](backend/src/main/java/com/oslab/process/entity/Process.java) | 管理程序、PCB、页表和指令执行 |
+| [PhysicalMemory.java](backend/src/main/java/com/oslab/process/entity/PhysicalMemory.java) | 地址转换、页框分配、换出和释放 |
+| [IntegratedSimulation.java](backend/src/main/java/com/oslab/process/entity/IntegratedSimulation.java) | 根据外部调度决定统一推进时钟、访存和统计 |
 | [ProcessControlBlock.java](backend/src/main/java/com/oslab/process/entity/ProcessControlBlock.java) | PCB 字段、状态更新与运行时间计算 |
 | [ProcessService.java](backend/src/main/java/com/oslab/process/service/ProcessService.java) | 进程操作接口与方法说明 |
 | [ProcessServiceImpl.java](backend/src/main/java/com/oslab/process/service/impl/ProcessServiceImpl.java) | 会话内进程表、就绪队列、时钟、分派与事件日志 |
@@ -86,3 +124,5 @@ npm run dev
 [自动化测试](backend/src/test/java/com/oslab/process/ProcessTests.java)覆盖时间片轮转、快照隔离、时间片边界完成、阻塞和唤醒、队列维护、示例运行、会话隔离与非法输入。
 
 [配置与调度策略测试](backend/src/test/java/com/oslab/process/ProcessConfigTests.java)覆盖配置往返、预览无副作用、错误输入不覆盖、进程数上限和调度策略替换。
+
+[对象模型测试](backend/src/test/java/com/oslab/process/ProcessModelTests.java)演示进程到达、指令边界、同一虚拟地址的进程隔离、跨进程换页、统计计算和实时任务的空闲区间。

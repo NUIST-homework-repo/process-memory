@@ -5,6 +5,7 @@ import com.oslab.process.dto.CreateProcess;
 import com.oslab.process.dto.ProcessConfig;
 import com.oslab.process.dto.SimulationView;
 import com.oslab.process.dto.SimulationView.Event;
+import com.oslab.process.entity.Process;
 import com.oslab.process.entity.ProcessControlBlock;
 import com.oslab.process.service.ProcessService;
 import com.oslab.process.tools.SimulationException;
@@ -26,7 +27,7 @@ public class ProcessServiceImpl implements ProcessService {
     private final SchedulingStrategy scheduler;
     private static final int MAX_EVENTS = 100;
 
-    private final Map<Integer, ProcessControlBlock> processes = new LinkedHashMap<>();
+    private final Map<Integer, Process> processes = new LinkedHashMap<>();
     private final Deque<Integer> ready = new ArrayDeque<>();
     private final Deque<Event> events = new ArrayDeque<>();
     private Integer running;
@@ -41,7 +42,8 @@ public class ProcessServiceImpl implements ProcessService {
 
     @Override
     public synchronized SimulationView snapshot() {
-        return new SimulationView(clock, scheduler.quantum(), sliceUsed, List.copyOf(processes.values()),
+        return new SimulationView(clock, scheduler.quantum(), sliceUsed,
+                processes.values().stream().map(Process::getPcb).toList(),
                 List.copyOf(ready), List.copyOf(events));
     }
 
@@ -50,17 +52,17 @@ public class ProcessServiceImpl implements ProcessService {
         if (processes.isEmpty()) {
             throw new SimulationException(CONFLICT, "请先创建进程再导出配置");
         }
-        return new ProcessConfig(processes.values().stream()
+        return new ProcessConfig(processes.values().stream().map(Process::getPcb)
                 .map(p -> new CreateProcess(p.getName(), p.getPriority(), p.getTotalTime(), p.getMemoryMb()))
                 .toList());
     }
 
     @Override
     public synchronized SimulationView importConfig(ProcessConfig config) {
-        var replacement = new LinkedHashMap<Integer, ProcessControlBlock>();
+        var replacement = new LinkedHashMap<Integer, Process>();
         for (var request : config.processes()) {
             int pid = replacement.size() + 1;
-            replacement.put(pid, newProcess(pid, request));
+            replacement.put(pid, newProcess(pid, request, 0));
         }
         rewind();
         processes.clear();
@@ -72,9 +74,10 @@ public class ProcessServiceImpl implements ProcessService {
         return snapshot();
     }
 
-    private ProcessControlBlock newProcess(int pid, CreateProcess request) {
-        return new ProcessControlBlock(pid, request.name().strip(), READY,
-                request.priority(), request.totalTime(), 0, request.memoryMb());
+    private Process newProcess(int pid, CreateProcess request, int arrivalTime) {
+        var pcb = new ProcessControlBlock(pid, request.name().strip(), request.priority(),
+                request.totalTime(), request.memoryMb(), arrivalTime, null);
+        return new Process(pcb);
     }
 
     @Override
@@ -82,9 +85,10 @@ public class ProcessServiceImpl implements ProcessService {
         if (processes.size() >= ProcessConfig.MAX_PROCESSES) {
             throw new SimulationException(CONFLICT, "最多保留 100 个进程，请先移除部分进程");
         }
-        var pcb = newProcess(nextPid++, request);
-        enqueue(pcb);
-        log(pcb, "创建并进入就绪队列");
+        var process = newProcess(nextPid++, request, clock);
+        processes.put(process.getPcb().getPid(), process);
+        enqueue(process);
+        log(process.getPcb(), "创建并进入就绪队列");
         dispatch();
         return snapshot();
     }
@@ -94,16 +98,17 @@ public class ProcessServiceImpl implements ProcessService {
         if (running == null) {
             throw new SimulationException(CONFLICT, "CPU 空闲，请先创建或唤醒进程");
         }
-        var pcb = processes.get(running).executeTick();
+        var process = processes.get(running);
+        process.executeTick(clock);
+        var pcb = process.getPcb();
         clock++;
         sliceUsed++;
-        processes.put(running, pcb);
         if (pcb.getState() == COMPLETED) {
             log(pcb, "执行完成");
             release();
         } else if (scheduler.shouldYield(sliceUsed)) {
             log(pcb, "时间片用尽，返回就绪队列");
-            enqueue(pcb);
+            enqueue(process);
             release();
         }
         return snapshot();
@@ -111,11 +116,12 @@ public class ProcessServiceImpl implements ProcessService {
 
     @Override
     public synchronized SimulationView block(int pid) {
-        var pcb = find(pid);
+        var process = find(pid);
+        var pcb = process.getPcb();
         if (pcb.getState() != RUNNING) {
             throw new SimulationException(CONFLICT, "只能阻塞正在运行的进程");
         }
-        processes.put(pid, pcb.withState(BLOCKED));
+        process.changeState(BLOCKED);
         log(pcb, "等待 I/O，进入阻塞队列");
         release();
         return snapshot();
@@ -123,11 +129,12 @@ public class ProcessServiceImpl implements ProcessService {
 
     @Override
     public synchronized SimulationView wake(int pid) {
-        var pcb = find(pid);
+        var process = find(pid);
+        var pcb = process.getPcb();
         if (pcb.getState() != BLOCKED) {
             throw new SimulationException(CONFLICT, "只能唤醒阻塞中的进程");
         }
-        enqueue(pcb);
+        enqueue(process);
         log(pcb, "I/O 完成，唤醒并进入就绪队列");
         dispatch();
         return snapshot();
@@ -135,11 +142,12 @@ public class ProcessServiceImpl implements ProcessService {
 
     @Override
     public synchronized SimulationView terminate(int pid) {
-        var pcb = find(pid);
+        var process = find(pid);
+        var pcb = process.getPcb();
         if (pcb.getState() == COMPLETED || pcb.getState() == TERMINATED) {
             throw new SimulationException(CONFLICT, "该进程已结束");
         }
-        processes.put(pid, pcb.withState(TERMINATED));
+        process.changeState(TERMINATED);
         log(pcb, "被手动终止");
         detach(pcb);
         return snapshot();
@@ -147,7 +155,8 @@ public class ProcessServiceImpl implements ProcessService {
 
     @Override
     public synchronized SimulationView remove(int pid) {
-        var pcb = find(pid);
+        var process = find(pid);
+        var pcb = process.getPcb();
         processes.remove(pid);
         log(pcb, "已移除");
         detach(pcb);
@@ -157,7 +166,7 @@ public class ProcessServiceImpl implements ProcessService {
     @Override
     public synchronized SimulationView reset() {
         rewind();
-        processes.replaceAll((pid, pcb) -> pcb.reset());
+        processes.replaceAll((pid, process) -> process.restart(0));
         ready.addAll(processes.keySet());
         recordEvent("时钟和进程进度已重置");
         dispatch();
@@ -197,21 +206,23 @@ public class ProcessServiceImpl implements ProcessService {
         running = null;
     }
 
-    private void enqueue(ProcessControlBlock pcb) {
-        processes.put(pcb.getPid(), pcb.withState(READY));
-        ready.addLast(pcb.getPid());
+    private void enqueue(Process process) {
+        if (process.getPcb().getState() != READY) {
+            process.changeState(READY);
+        }
+        ready.addLast(process.getPcb().getPid());
     }
 
     private void dispatch() {
         if (running != null || ready.isEmpty()) {
             return;
         }
-        var next = scheduler.selectNext(ready.stream().map(processes::get).toList());
+        var next = scheduler.selectNext(ready.stream().map(processes::get).map(Process::getPcb).toList());
         running = next.getPid();
         ready.remove(running);
-        var pcb = next.withState(RUNNING);
-        processes.put(running, pcb);
-        log(pcb, "获得 CPU，开始运行");
+        var process = processes.get(running);
+        process.changeState(RUNNING);
+        log(process.getPcb(), "获得 CPU，开始运行");
     }
 
     private void release() {
@@ -227,12 +238,12 @@ public class ProcessServiceImpl implements ProcessService {
         }
     }
 
-    private ProcessControlBlock find(int pid) {
-        var pcb = processes.get(pid);
-        if (pcb == null) {
+    private Process find(int pid) {
+        var process = processes.get(pid);
+        if (process == null) {
             throw new SimulationException(NOT_FOUND, "未找到对应进程");
         }
-        return pcb;
+        return process;
     }
 
     private void log(ProcessControlBlock pcb, String message) {

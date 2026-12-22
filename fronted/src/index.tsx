@@ -118,7 +118,15 @@ function App() {
             <dt>优先级</dt><dd>{p.priority}</dd>
             <dt>所需内存</dt><dd>{p.memoryMb} MB</dd>
             <dt>已运行 / 总时间</dt><dd>{p.runTime} / {p.totalTime} ticks</dd>
-            <dt>剩余时间</dt><dd>{p.totalTime - p.runTime} ticks</dd>
+            <dt>剩余时间</dt><dd>{p.remainingTime} ticks</dd>
+            <dt>程序计数器 (PC)</dt><dd>{p.programCounter}</dd>
+            <dt>到达时刻</dt><dd>T = {p.arrivalTime}</dd>
+            {p.deadline != null && <><dt>截止时刻</dt><dd>T = {p.deadline}</dd></>}
+            {p.finishTime != null && <>
+              <dt>完成时刻</dt><dd>T = {p.finishTime}</dd>
+              <dt>周转时间</dt><dd>{p.turnaroundTime} ticks</dd>
+              <dt>带权周转时间</dt><dd>{p.weightedTurnaroundTime?.toFixed(2)}</dd>
+            </>}
             {p.state === 'RUNNING' && <><dt>当前时间片已用</dt><dd>{view?.sliceUsed} / {view?.quantum} ticks</dd></>}
             {p.state === 'READY' && view && <><dt>就绪队列位置</dt><dd>第 {view.ready.indexOf(p.pid) + 1} 位</dd></>}
           </dl>

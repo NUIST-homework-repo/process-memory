@@ -6,7 +6,18 @@ export const states = {
 export type State = keyof typeof states;
 export type ProcessInput = { name: string; priority: number; totalTime: number; memoryMb: number };
 export type ProcessConfig = { processes: ProcessInput[] };
-export type PCB = ProcessInput & { pid: number; runTime: number; state: State };
+export type PCB = ProcessInput & {
+  pid: number;
+  runTime: number;
+  state: State;
+  programCounter: number;
+  remainingTime: number;
+  arrivalTime: number;
+  finishTime: number | null;
+  deadline: number | null;
+  turnaroundTime: number | null;
+  weightedTurnaroundTime: number | null;
+};
 export type Simulation = {
   clock: number;
   sliceUsed: number;
