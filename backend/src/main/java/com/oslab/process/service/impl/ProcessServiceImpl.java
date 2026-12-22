@@ -1,0 +1,214 @@
+package com.oslab.process.service.impl;
+
+import com.oslab.process.dto.CreateProcess;
+import com.oslab.process.dto.SimulationView;
+import com.oslab.process.dto.SimulationView.Event;
+import com.oslab.process.entity.ProcessControlBlock;
+import com.oslab.process.enums.ProcessState;
+import com.oslab.process.service.ProcessService;
+import com.oslab.process.tools.SimulationException;
+import org.springframework.stereotype.Service;
+import org.springframework.web.context.annotation.SessionScope;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static com.oslab.process.enums.ProcessState.*;
+import static org.springframework.http.HttpStatus.*;
+
+@Service
+@SessionScope
+public class ProcessServiceImpl implements ProcessService {
+    private static final int QUANTUM = 3;
+    private static final int MAX_PROCESSES = 100;
+    private static final int MAX_EVENTS = 100;
+
+    private final Map<Integer, ProcessControlBlock> processes = new LinkedHashMap<>();
+    private final Deque<Integer> ready = new ArrayDeque<>();
+    private final Deque<Event> events = new ArrayDeque<>();
+    private Integer running;
+    private int nextPid = 1;
+    private int clock;
+    private int sliceUsed;
+
+    public ProcessServiceImpl() {
+        demo();
+    }
+
+    @Override
+    public synchronized SimulationView snapshot() {
+        return new SimulationView(clock, QUANTUM, sliceUsed, List.copyOf(processes.values()),
+                List.copyOf(ready), List.copyOf(events));
+    }
+
+    @Override
+    public synchronized SimulationView create(CreateProcess request) {
+        if (processes.size() >= MAX_PROCESSES) {
+            throw new SimulationException(CONFLICT, "最多保留 100 个进程，请先移除部分进程");
+        }
+        var pcb = new ProcessControlBlock(nextPid++, request.name().strip(), READY,
+                request.priority(), request.totalTime(), 0, request.memoryMb());
+        enqueue(pcb);
+        log(pcb, "创建并进入就绪队列");
+        dispatch();
+        return snapshot();
+    }
+
+    @Override
+    public synchronized SimulationView step() {
+        if (running == null) {
+            throw new SimulationException(CONFLICT, "CPU 空闲，请先创建或唤醒进程");
+        }
+        var pcb = processes.get(running).executeTick();
+        clock++;
+        sliceUsed++;
+        processes.put(running, pcb);
+        if (pcb.getState() == COMPLETED) {
+            log(pcb, "执行完成");
+            release();
+        } else if (sliceUsed == QUANTUM) {
+            log(pcb, "时间片用尽，返回就绪队列");
+            enqueue(pcb);
+            release();
+        }
+        return snapshot();
+    }
+
+    @Override
+    public synchronized SimulationView block(int pid) {
+        var pcb = find(pid);
+        if (pcb.getState() != RUNNING) {
+            throw new SimulationException(CONFLICT, "只能阻塞正在运行的进程");
+        }
+        processes.put(pid, pcb.withState(BLOCKED));
+        log(pcb, "等待 I/O，进入阻塞队列");
+        release();
+        return snapshot();
+    }
+
+    @Override
+    public synchronized SimulationView wake(int pid) {
+        var pcb = find(pid);
+        if (pcb.getState() != BLOCKED) {
+            throw new SimulationException(CONFLICT, "只能唤醒阻塞中的进程");
+        }
+        enqueue(pcb);
+        log(pcb, "I/O 完成，唤醒并进入就绪队列");
+        dispatch();
+        return snapshot();
+    }
+
+    @Override
+    public synchronized SimulationView terminate(int pid) {
+        var pcb = find(pid);
+        if (pcb.getState() == COMPLETED || pcb.getState() == TERMINATED) {
+            throw new SimulationException(CONFLICT, "该进程已结束");
+        }
+        processes.put(pid, pcb.withState(TERMINATED));
+        log(pcb, "被手动终止");
+        detach(pcb);
+        return snapshot();
+    }
+
+    @Override
+    public synchronized SimulationView remove(int pid) {
+        var pcb = find(pid);
+        processes.remove(pid);
+        log(pcb, "已移除");
+        detach(pcb);
+        return snapshot();
+    }
+
+    @Override
+    public synchronized SimulationView reset() {
+        rewind();
+        processes.replaceAll((pid, pcb) -> pcb.reset());
+        ready.addAll(processes.keySet());
+        recordEvent("时钟和进程进度已重置");
+        dispatch();
+        return snapshot();
+    }
+
+    @Override
+    public synchronized SimulationView clear() {
+        rewind();
+        processes.clear();
+        nextPid = 1;
+        return snapshot();
+    }
+
+    @Override
+    public synchronized SimulationView demo() {
+        clear();
+        create(new CreateProcess("代码编译", 2, 12, 256));
+        create(new CreateProcess("数据处理", 3, 8, 128));
+        create(new CreateProcess("文件读取", 1, 6, 64));
+        create(new CreateProcess("网络请求", 4, 10, 96));
+        create(new CreateProcess("图像渲染", 2, 16, 512));
+        for (int i = 0; i < 15; i++) {
+            if (clock == 8) {
+                block(3);
+            }
+            step();
+        }
+        return snapshot();
+    }
+
+    private void rewind() {
+        ready.clear();
+        events.clear();
+        clock = 0;
+        sliceUsed = 0;
+        running = null;
+    }
+
+    private void enqueue(ProcessControlBlock pcb) {
+        processes.put(pcb.getPid(), pcb.withState(READY));
+        ready.addLast(pcb.getPid());
+    }
+
+    private void dispatch() {
+        if (running != null || ready.isEmpty()) {
+            return;
+        }
+        running = ready.removeFirst();
+        var pcb = processes.get(running).withState(ProcessState.RUNNING);
+        processes.put(running, pcb);
+        log(pcb, "获得 CPU，开始运行");
+    }
+
+    private void release() {
+        running = null;
+        sliceUsed = 0;
+        dispatch();
+    }
+
+    private void detach(ProcessControlBlock pcb) {
+        ready.remove(pcb.getPid());
+        if (pcb.getState() == RUNNING) {
+            release();
+        }
+    }
+
+    private ProcessControlBlock find(int pid) {
+        var pcb = processes.get(pid);
+        if (pcb == null) {
+            throw new SimulationException(NOT_FOUND, "未找到对应进程");
+        }
+        return pcb;
+    }
+
+    private void log(ProcessControlBlock pcb, String message) {
+        recordEvent("P%02d · %s %s".formatted(pcb.getPid(), pcb.getName(), message));
+    }
+
+    private void recordEvent(String message) {
+        events.addFirst(new Event(clock, message));
+        if (events.size() > MAX_EVENTS) {
+            events.removeLast();
+        }
+    }
+}

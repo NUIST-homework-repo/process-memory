@@ -1,0 +1,9 @@
+.DS_Store
+.idea/
+*.iml
+.vscode/
+*.log
+.env*
+backend/target/
+fronted/node_modules/
+fronted/dist/
