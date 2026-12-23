@@ -1,0 +1,46 @@
+.memory .panel-head { flex-wrap: wrap; gap: 6px; }
+.memory-sequence { display: flex; overflow-x: auto; position: relative; padding-bottom: 3px; }
+.memory-sequence button {
+  flex: 1 0 auto; min-width: 66px; padding: 6px 9px; font-size: 13px;
+  border: 1px solid var(--border); border-right: none;
+}
+.memory-sequence button:last-child { border-right: 1px solid var(--border); }
+.memory-sequence small { display: block; font-size: 12px; color: var(--muted); }
+.memory-sequence button:hover { background: var(--hover); }
+.memory-sequence button[aria-current] { color: var(--paper); background: var(--accent); }
+.memory-sequence button[aria-current] small { color: inherit; }
+.memory-sequence button:focus-visible { outline-offset: -3px; }
+.explanation { background: var(--tint); margin: 12px 0 4px; padding: 12px 16px; line-height: 1.85; overflow-wrap: anywhere; }
+.explanation strong { color: var(--accent); font-weight: 600; }
+.memory-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
+.memory-grid section { min-width: 0; }
+.memory-scroll { position: relative; max-height: 252px; overflow: auto; }
+.memory-scroll th { position: sticky; top: 0; }
+.memory .current { background: var(--selected); color: var(--accent); font-weight: 600; }
+.memory td { height: 36px; }
+.memory-comparison { margin-top: 10px; overflow-x: auto; }
+dialog:has(.memory-editor) { width: min(540px,94vw); }
+.memory-fields { display: grid; grid-template-columns: 1fr 1fr .7fr; gap: 12px; }
+.memory-editor input { min-width: 0; }
+.memory-editor textarea {
+  display: block; width: 100%; margin-top: 8px; padding: 8px; font-weight: 400;
+  font-family: ui-monospace, monospace; border: 1px solid var(--border); resize: vertical;
+}
+.memory-editor textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 900px) {
+  .memory-grid { grid-template-columns: 1fr; gap: 4px; }
+}
+@media (max-width: 720px) {
+  .memory .controls { display: grid; grid-template-columns: 1fr .95fr 1.12fr 1.25fr 1.4fr; gap: 4px; }
+  .memory .controls .btn { padding: 0 2px; }
+  .memory :is(td,th) { font-size: 12px; padding-inline: 4px; }
+  .memory .strategy-top { gap: 8px; }
+  .memory .explanation { padding: 10px; font-size: 13px; }
+  .memory-fields { grid-template-columns: 1fr 1fr; }
+  .memory-fields label { min-width: 0; margin: 0; font-size: 13px; }
+  .memory-editor > label { margin-top: 12px; }
+}
+@media (max-width: 360px) {
+  .memory .controls .btn, .memory .strategy-top span { font-size: 12px; }
+  .memory-comparison :is(td,th) { padding-inline: 2px; font-size: 11px; }
+}

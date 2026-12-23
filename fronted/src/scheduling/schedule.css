@@ -1,10 +1,5 @@
-.strategy-top, .play-caption, .editor-tools, .job-name { display: flex; align-items: center; }
-.strategy-top, .play-caption { justify-content: space-between; gap: 12px; }
-.strategy-top { margin: 14px 0 6px; }
-.algorithm-tabs { display: flex; gap: 6px; }
-.algorithm-tabs button { min-width: 60px; padding-block: 5px; font-size: 14px; color: var(--secondary); }
-.algorithm-tabs [aria-pressed=true] { color: var(--accent); font-weight: 600; background: var(--selected); }
-.algorithm-tabs [aria-pressed=false]:hover { background: var(--hover); }
+.play-caption, .editor-tools, .job-name { display: flex; align-items: center; }
+.play-caption { justify-content: space-between; gap: 12px; }
 .help-algorithms dt { font-weight: 600; margin-top: 10px; }
 .help-algorithms dd { color: var(--secondary); }
 .schedule-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(370px,1fr); gap: 36px; margin-bottom: 10px; }
@@ -61,11 +56,6 @@ dialog:has(.schedule-editor) { width: min(740px,94vw); }
 @media (max-width: 1060px) {
   .schedule-grid { grid-template-columns: 1fr; gap: 8px; }
   .schedule-details table { min-width: 920px; }
-}
-@media (max-width: 820px) {
-  .strategy-top { flex-wrap: wrap; margin-bottom: 0; }
-  .strategy-top > div { width: 100%; justify-content: space-between; }
-  .algorithm-tabs button { min-width: 0; flex: 1; }
 }
 @media (max-width: 720px) {
   .plot { --label: 50px; }

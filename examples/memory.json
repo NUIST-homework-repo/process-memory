@@ -1,0 +1,19 @@
+{
+  "memoryMb": 1,
+  "pageSize": 1024,
+  "frameCount": 3,
+  "instructions": [
+    { "type": "READ", "virtualAddress": 12 },
+    { "type": "WRITE", "virtualAddress": 1030 },
+    { "type": "READ", "virtualAddress": 2048 },
+    { "type": "READ", "virtualAddress": 36 },
+    { "type": "READ", "virtualAddress": 3080 },
+    { "type": "READ", "virtualAddress": 1024 },
+    { "type": "WRITE", "virtualAddress": 4100 },
+    { "type": "READ", "virtualAddress": 0 },
+    { "type": "READ", "virtualAddress": 3072 },
+    { "type": "READ", "virtualAddress": 2050 },
+    { "type": "READ", "virtualAddress": 16 },
+    { "type": "READ", "virtualAddress": 1030 }
+  ]
+}

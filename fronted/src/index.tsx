@@ -8,6 +8,13 @@ import { ProcessTable, StateBadge } from './ProcessTable';
 import { downloadConfig, ImportDialog } from './ProcessConfig';
 import './style.css';
 import { Scheduling, ScheduleHelp } from './scheduling/Scheduling';
+import { Memory, MemoryHelp } from './memory/Memory';
+
+const modules = { processes: '进程模拟', scheduling: '进程调度', memory: '内存管理' };
+function currentModule(): keyof typeof modules {
+  const hash = location.hash.slice(1);
+  return hash === 'scheduling' || hash === 'memory' ? hash : 'processes';
+}
 
 const prompts = {
   reset: ['重置模拟', '保留所有进程配置，清零时钟、运行进度和日志。所有进程将按创建顺序重新运行。', '确认重置'],
@@ -21,12 +28,11 @@ type Dialog = Action | 'help' | 'create' | 'info' | 'later' | 'ready' | 'blocked
 
 function App() {
   const { view, request, refresh, error, setError, playing, setPlaying, speed, setSpeed, busy } = useSimulation();
-  const [scheduling, setScheduling] = useState(location.hash === '#scheduling');
-  const [visited, setVisited] = useState(scheduling);
+  const [page, setPage] = useState(currentModule);
+  const [visited, setVisited] = useState(() => new Set([page]));
   const [dark, setDark] = useState(false);
   const [dialog, setDialog] = useState<Dialog>();
   const [selectedPid, setSelectedPid] = useState<number>();
-  const [module, setModule] = useState('');
   const [filter, setFilter] = useState('');
   const [expanded, setExpanded] = useState(false);
   const processes = view?.processes ?? [];
@@ -39,15 +45,16 @@ function App() {
     function navigate() {
       setPlaying(false);
       setDialog(undefined);
-      setScheduling(location.hash === '#scheduling');
-      if (location.hash === '#scheduling') setVisited(true);
+      const next = currentModule();
+      setPage(next);
+      setVisited(previous => new Set(previous).add(next));
     }
     window.addEventListener('hashchange', navigate);
     return () => window.removeEventListener('hashchange', navigate);
   }, [setPlaying]);
   useEffect(() => {
-    document.title = (scheduling ? '进程调度' : '进程模拟') + ' · OS Lab';
-  }, [scheduling]);
+    document.title = modules[page] + ' · OS Lab';
+  }, [page]);
 
   function open(next: Dialog, process?: PCB) {
     setPlaying(false);
@@ -89,25 +96,28 @@ function App() {
   }
 
   function dialogContent() {
-    if (!scheduling && error && view) return <Modal title="操作未完成" close={() => setError('')}>
+    if (page === 'processes' && error && view) return <Modal title="操作未完成" close={() => setError('')}>
       <p>{error}</p>
       <footer><button className="btn" onClick={() => setError('')}>关闭</button>
         <button className="btn primary" onClick={() => { close(); void refresh(); }}>刷新状态</button></footer>
     </Modal>;
     if (!dialog) return null;
     switch (dialog) {
-      case 'help': return scheduling ? <ScheduleHelp close={close}/> : <Modal title="进程模拟说明" close={close}>
-        <div className="help space-y-4">
-          <p><b>模拟时钟</b>单步让当前进程执行 1 tick。1× 速度下每秒约执行 1 tick，暂停只会停止推进时钟。</p>
-          <p><b>状态切换</b>单核 CPU 按就绪队列顺序分派，时间片为 {view?.quantum ?? 3} ticks。运行中的进程可手动阻塞，唤醒后回到就绪队尾。阻塞不会自动解除。</p>
-          <p><b>进程控制块</b>点击进程名称或编号查看详情、终止或移除进程。优先级和内存仅记录需求，暂不参与调度和分配。</p>
-          <p><b>导入与导出</b>导出会保存全部进程的初始配置，包含筛选隐藏的进程。导入 JSON 后先预览，确认才会替换当前列表，并从第 0 个 tick 开始。</p>
-          <p><b>示例与重置</b>新会话从示例的第 15 个 tick 开始。重置可从零观察，清空后可自行创建。模拟仅保留在当前后端会话中。</p>
-        </div>
-        <footer><button className="btn primary" onClick={close}>知道了</button></footer>
-      </Modal>;
-      case 'later': return <Modal title={module} close={close}>
-        <p>「{module}」模块尚未实现，当前可使用进程模拟和进程调度。</p>
+      case 'help':
+        if (page === 'memory') return <MemoryHelp close={close}/>;
+        if (page === 'scheduling') return <ScheduleHelp close={close}/>;
+        return <Modal title="进程模拟说明" close={close}>
+          <div className="help space-y-4">
+            <p><b>模拟时钟</b>单步让当前进程执行 1 tick。1× 速度下每秒约执行 1 tick，暂停只会停止推进时钟。</p>
+            <p><b>状态切换</b>单核 CPU 按就绪队列顺序分派，时间片为 {view?.quantum ?? 3} ticks。运行中的进程可手动阻塞，唤醒后回到就绪队尾。阻塞不会自动解除。</p>
+            <p><b>进程控制块</b>点击进程名称或编号查看详情、终止或移除进程。优先级和内存仅记录需求，暂不参与调度和分配。</p>
+            <p><b>导入与导出</b>导出会保存全部进程的初始配置，包含筛选隐藏的进程。导入 JSON 后先预览，确认才会替换当前列表，并从第 0 个 tick 开始。</p>
+            <p><b>示例与重置</b>新会话从示例的第 15 个 tick 开始。重置可从零观察，清空后可自行创建。模拟仅保留在当前后端会话中。</p>
+          </div>
+          <footer><button className="btn primary" onClick={close}>知道了</button></footer>
+        </Modal>;
+      case 'later': return <Modal title="集成模拟" close={close}>
+        <p>集成模拟尚未开放，可先分别体验进程模拟、进程调度和内存管理。</p>
         <footer><button className="btn primary" onClick={close}>返回</button></footer>
       </Modal>;
       case 'import': return <ImportDialog count={processes.length} busy={busy} close={close} apply={importConfig}/>;
@@ -169,10 +179,10 @@ function App() {
       <div className="shell">
         <div className="brand">操作系统实验</div>
         <nav>
-          <button aria-current={!scheduling ? 'page' : undefined} onClick={() => { location.hash = 'processes'; }}>进程模拟</button>
-          <button aria-current={scheduling ? 'page' : undefined} onClick={() => { location.hash = 'scheduling'; }}>进程调度</button>
-          {['内存管理', '集成模拟']
-            .map(name => <button key={name} onClick={() => {setModule(name); open('later');}}>{name}</button>)}
+          {Object.entries(modules).map(([key, name]) =>
+            <button key={key} aria-current={page === key ? 'page' : undefined}
+              onClick={() => { location.hash = key; }}>{name}</button>)}
+          <button onClick={() => open('later')}>集成模拟</button>
         </nav>
         <div className="tools flex items-center gap-3">
           <button aria-label={dark ? '切换浅色' : '切换深色'} onClick={() => setDark(!dark)}>{dark ? '浅色' : '深色'}</button>
@@ -181,8 +191,9 @@ function App() {
         </div>
       </div>
     </header>
-    {visited && <Scheduling source={processes} visible={scheduling} suspended={!!dialog}/>}
-    {!scheduling && <main className="shell">
+    {visited.has('scheduling') && <Scheduling source={processes} visible={page === 'scheduling'} suspended={!!dialog}/>}
+    {visited.has('memory') && <Memory visible={page === 'memory'} suspended={!!dialog}/>}
+    {page === 'processes' && <main className="shell">
       <div className="toolbar">
         <div className="flex items-center gap-3">
           <h1>进程模拟</h1>

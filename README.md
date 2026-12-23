@@ -1,6 +1,6 @@
-# OS Lab · 进程模拟与调度
+# OS Lab · 进程模拟、调度与内存管理
 
-目前可以在浏览器中操作进程模拟和进程调度。内存管理和集成模拟已建立对象模型，独立页面及操作接口尚未开放。
+目前可在浏览器中操作进程模拟、进程调度和内存管理。集成模拟已建立对象模型，独立页面及操作接口尚未开放。
 
 ## 本地运行
 
@@ -21,9 +21,11 @@ npm ci
 npm run dev
 ```
 
-打开 [进程模拟](http://127.0.0.1:3000/) 或 [进程调度](http://127.0.0.1:3000/#scheduling)。Rsbuild 将同源的 `/api` 请求转发到 `127.0.0.1:8080`。后端使用 Spring Boot 3.5.16，前端使用 React、TypeScript、Rsbuild 和 Tailwind CSS。
+打开 [进程模拟](http://127.0.0.1:3000/)、[进程调度](http://127.0.0.1:3000/#scheduling) 或 [内存管理](http://127.0.0.1:3000/#memory)。Rsbuild 将同源的 `/api` 请求转发到 `127.0.0.1:8080`。后端使用 Spring Boot 3.5.16，前端使用 React、TypeScript、Rsbuild 和 Tailwind CSS。
 
-两个模块都无需数据库。进程模拟的数据只保存在 Spring 的 HTTP 会话内存里。刷新页面会重新获取当前会话的快照，自动推进会暂停。会话过期或后端重启后会重新载入示例。同一个浏览器会话的标签页共享进程，请在一个标签页开启自动运行，避免重复推进。
+如果 8080 已被占用，可在后端目录使用 `mvn spring-boot:run -Dspring-boot.run.arguments=--server.port=8081`，在前端目录使用 `BACKEND_API=http://127.0.0.1:8081 npm run dev`。
+
+三个模块都无需数据库。进程模拟的数据只保存在 Spring 的 HTTP 会话内存里。刷新页面会重新获取当前会话的快照，自动推进会暂停。会话过期或后端重启后会重新载入示例。同一个浏览器会话的标签页共享进程，请在一个标签页开启自动运行，避免重复推进。
 
 ## 进程模拟演示
 
@@ -88,6 +90,44 @@ curl -sS -H 'Content-Type: application/json' \
 
 响应数组的每一项包含算法名称 `algorithm`、执行区间 `timeline`、各进程完成明细 `processes`、平均周转时间 `averageTurnaroundTime`、平均带权周转时间 `averageWeightedTurnaroundTime` 和超期数 `missedDeadlines`。
 
+## 内存管理实验
+
+[打开内存管理](http://127.0.0.1:3000/#memory)。一个进程依次读写虚拟地址，系统按需调入页面。左侧物理内存按页框号列出当前存放的页，右侧页表按虚拟页号列出映射。两张表中高亮的行对应同一次访问。
+
+### 先观察一次置换
+
+默认使用 LRU、3 个页框，每页 1024 字节。点击「下一步」依次执行，也可直接点击「读 3080」跳到第 5 步。
+
+| 步骤 | 访存 | 结果 |
+| --- | --- | --- |
+| 1 | 读 12 | 页 0 首次访问，装入页框 0 |
+| 2 | 写 1030 | 页 1 装入页框 1，写入后修改位为 1 |
+| 3 | 读 2048 | 页 2 装入页框 2，内存已满 |
+| 4 | 读 36 | 页 0 命中，更新上次访问时间 |
+| 5 | 读 3080 | 页 3 缺页，页内偏移为 8 字节。LRU 先写回最久未用的页 1，再把页 3 装入页框 1，物理地址为 1 × 1024 + 8 = 1032 |
+
+停在第 5 步切换算法。OPT 预知未来访问，页 2 要到第 10 步才会再次使用，因此换出页 2。Clock 从页框 0 开始，将三个访问位依次清零，再绕回到页框 0 换出页 0。第 6 步再次读页 1 时，只有 LRU 需要重新调入该页。
+
+上方统计只计算已执行的读写，下方对比表计算全部 12 次访存。首次装入算缺页，只有内存已满时缺页才需要置换。默认示例中 OPT 缺页 7 次（58.33%），LRU 缺页 10 次（83.33%），Clock 缺页 8 次（66.67%）。这些数值取决于序列和页框数。
+
+最后一次访存后点击「回收页框」，可看到进程退出、页表失效和全部页框释放。回收只作为独立的演示步骤，不计入访存、置换或写回次数。点击「上一步」可以查看回收前的状态。切换模块会暂停并保留实验，刷新页面恢复示例。
+
+### 更换实验参数
+
+在「配置实验」中可设置虚拟内存大小、页大小、页框数和指令序列。输入 `R12 W1030 2048 R36 R3080` 可以重现前五步，R 表示读，W 表示写，纯数字默认读，地址按十进制字节计。使用空格、逗号或换行分隔指令。
+
+`POST /api/memory/compare` 使用[示例请求](examples/memory.json)。在仓库根目录执行以下命令，使用备用端口时将 8080 改为 8081。
+
+```sh
+curl -sS -H 'Content-Type: application/json' \
+  --data-binary @examples/memory.json http://127.0.0.1:8080/api/memory/compare
+```
+
+- `memoryMb` 为进程虚拟内存大小，范围 1–65536 MB。合法地址从 0 到 `memoryMb × 1048576 − 1`。
+- `pageSize` 为每页字节数，范围 1–65536。`frameCount` 为物理页框数，范围 1–32。
+- `instructions` 包含 1–512 条指令。每条包含 `type`（`READ` 或 `WRITE`）和 `virtualAddress`。数值均为整数。
+- 接口依次返回 OPT、LRU、CLOCK 的逐步快照 `steps`、缺页数与缺页率、置换与写回次数、退出回收的页框编号。每步记录访存结果 `access`、已占用页框 `frames` 和 Clock 指针 `hand`。接口内部时刻从 0 开始，页面步骤从 1 开始。
+
 ## 课题一的对象关系
 
 ```mermaid
@@ -121,7 +161,7 @@ classDiagram
 
 `IntegratedSimulation` 复制输入进程，让不同实验的页表、物理内存和时钟相互独立。每次由外部策略指定运行 PID。缺页时优先使用空闲页框，内存已满时需要策略提供换出的页框号。当前模型将缺页处理计入本次访存，不单独模拟磁盘 I/O 延迟。换出时记录原进程、页号与写回标记。进程完成时释放其驻留页。缺页率为缺页次数除以读写次数，纯计算指令不计入访存次数。
 
-置换算法枚举覆盖 OPT、LRU、Clock。具体置换策略、访存指令输入和调度与内存联动界面留给后续模块。
+内存管理模块在单个进程上对比三种置换策略。多进程调度与内存管理的联动演示留给集成模拟模块。
 
 ## 代码入口
 
@@ -129,6 +169,9 @@ classDiagram
 | --- | --- |
 | [Process.java](backend/src/main/java/com/oslab/process/entity/Process.java) | 管理程序、PCB、页表和指令执行 |
 | [PhysicalMemory.java](backend/src/main/java/com/oslab/process/entity/PhysicalMemory.java) | 地址转换、页框分配、换出和释放 |
+| [PageReplacementStrategy.java](backend/src/main/java/com/oslab/process/algorithm/memory/PageReplacementStrategy.java) | OPT、LRU 和 Clock 的公共置换接口 |
+| [MemoryServiceImpl.java](backend/src/main/java/com/oslab/process/service/impl/MemoryServiceImpl.java) | 执行独立访存实验、快照记录与页框回收 |
+| [Memory.tsx](fronted/src/memory/Memory.tsx) | 逐步解释地址转换、页表变化与算法差异 |
 | [IntegratedSimulation.java](backend/src/main/java/com/oslab/process/entity/IntegratedSimulation.java) | 根据外部调度决定统一推进时钟、访存和统计 |
 | [ProcessControlBlock.java](backend/src/main/java/com/oslab/process/entity/ProcessControlBlock.java) | PCB 字段、状态更新与运行时间计算 |
 | [ProcessService.java](backend/src/main/java/com/oslab/process/service/ProcessService.java) | 进程操作接口与方法说明 |
@@ -160,3 +203,5 @@ classDiagram
 [对象模型测试](backend/src/test/java/com/oslab/process/ProcessModelTests.java)演示进程到达、指令边界、同一虚拟地址的进程隔离、跨进程换页、统计计算和实时任务的空闲区间。
 
 [调度实验测试](backend/src/test/java/com/oslab/process/SchedulingTests.java)覆盖五种算法的调度顺序、时间片边界、抢占、超期、空闲区间、指标和接口校验，并通过随机进程组检查 CPU 用时与完成时刻。
+
+[内存管理测试](backend/src/test/java/com/oslab/process/MemoryTests.java)覆盖三种置换策略、地址边界、脏页写回、Clock 指针绕回、页框回收、快照隔离和随机访存序列。
