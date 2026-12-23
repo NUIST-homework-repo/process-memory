@@ -40,7 +40,6 @@ public class MemoryServiceImpl implements MemoryService {
         var process = new Process(pcb, program);
         var memory = new PhysicalMemory(request.pageSize(), request.frameCount());
         var frames = memory.getFrames();
-        var table = process.getPageTable();
         PageReplacementStrategy strategy = switch (algorithm) {
             case OPT -> new OptimalStrategy(page -> nextUse(process, page.getPageNumber(), memory.getPageSize()));
             case LRU -> new LruStrategy();
@@ -49,19 +48,13 @@ public class MemoryServiceImpl implements MemoryService {
         var steps = new ArrayList<MemoryResult.Step>();
         process.changeState(ProcessState.RUNNING);
         for (int clock = 0; clock < program.size(); clock++) {
-            var page = table.lookup(process.nextInstruction().getVirtualAddress() / memory.getPageSize());
-            Integer victim = null;
-            if ((page == null || !page.isPresent()) && frames.stream().noneMatch(MemoryFrame::isFree)) {
-                victim = strategy.selectVictim(frames);
-            }
+            Integer victim = strategy.victimFor(process, memory);
             var access = process.executeTick(clock, memory, victim);
             if (access.isPageFault()) strategy.onLoad(access.getFrameNumber(), frames.size());
             var snapshot = frames.stream().filter(f -> !f.isFree()).map(MemoryResult.Frame::from).toList();
             steps.add(new MemoryResult.Step(access, snapshot, strategy.hand()));
         }
-        var occupied = frames.stream().filter(f -> !f.isFree()).toList();
-        memory.release(table);
-        var released = occupied.stream().filter(MemoryFrame::isFree).map(MemoryFrame::getNumber).toList();
+        var released = memory.release(process.getPageTable());
         var accesses = steps.stream().map(MemoryResult.Step::access).toList();
         var metrics = new SimulationMetrics(List.of(process.getPcb()), accesses);
         return new MemoryResult(algorithm, steps, metrics.getFaultCount(), metrics.getFaultRate(),

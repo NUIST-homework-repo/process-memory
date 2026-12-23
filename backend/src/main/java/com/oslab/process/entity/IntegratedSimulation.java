@@ -26,6 +26,9 @@ public class IntegratedSimulation {
     /** 按指令执行顺序保存的访存历史。 */
     private final List<MemoryAccess> accesses = new ArrayList<>();
 
+    /** 最近一步因进程完成而释放的页框编号。 */
+    private List<Integer> releasedFrames = List.of();
+
     /** 下一条指令开始执行的模拟时刻。 */
     private int clock;
 
@@ -92,6 +95,11 @@ public class IntegratedSimulation {
         return new SimulationMetrics(getProcesses(), accesses);
     }
 
+    /** 获取最近一步释放的页框，包含最后一条指令新调入又立即释放的页。 */
+    public List<Integer> getReleasedFrames() {
+        return releasedFrames;
+    }
+
     /** 记录调度器指定的空闲区间，如等待下一批进程到达。 */
     public void idleUntil(int time) {
         if (time <= clock || processes.values().stream().anyMatch(p ->
@@ -100,11 +108,12 @@ public class IntegratedSimulation {
             throw new IllegalStateException("空闲区间不能跨过可运行进程的到达时刻");
         }
         timeline.add(new ExecutionSlice(null, clock, time));
+        releasedFrames = List.of();
         clock = time;
     }
 
-    /** 应用一次调度决定，执行成功后同步记录时间及访存，完成进程立即释放其物理页框。 */
-    public void executeTick(int pid, Integer victimFrame) {
+    /** 执行一条指令并回收已完成进程的页框，返回本次访存记录，纯计算返回 null。 */
+    public MemoryAccess executeTick(int pid, Integer victimFrame) {
         Process next = getProcess(pid);
         if (next.getPcb().getArrivalTime() > clock || (next != running && next.getPcb().getState() != READY)) {
             throw new IllegalStateException("进程尚未到达或不可运行");
@@ -135,9 +144,11 @@ public class IntegratedSimulation {
         }
         clock++;
         timeline.add(new ExecutionSlice(pid, start, clock));
+        releasedFrames = List.of();
         if (next.getPcb().getState() == COMPLETED) {
-            memory.release(next.getPageTable());
+            releasedFrames = memory.release(next.getPageTable());
             running = null;
         }
+        return access;
     }
 }

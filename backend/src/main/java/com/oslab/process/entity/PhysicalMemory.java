@@ -2,6 +2,7 @@ package com.oslab.process.entity;
 
 import com.oslab.process.enums.InstructionType;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -62,13 +63,16 @@ public class PhysicalMemory {
         return access;
     }
 
-    /** 进程退出时回收其全部驻留页，其他进程的映射保持不变。 */
-    public void release(PageTable table) {
+    /** 进程退出时仅回收其驻留页，按编号返回释放的页框。 */
+    public List<Integer> release(PageTable table) {
+        var released = new ArrayList<Integer>();
         for (MemoryFrame frame : frames) {
             var page = frame.getPage();
             if (page != null && table.lookup(page.getPageNumber()) == page) {
+                released.add(frame.getNumber());
                 frame.release();
             }
         }
+        return List.copyOf(released);
     }
 }

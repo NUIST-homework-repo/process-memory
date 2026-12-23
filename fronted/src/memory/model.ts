@@ -19,7 +19,8 @@ export type Frame = {
   referenced: boolean;
   lastAccessTime: number;
 };
-type Access = {
+export type Access = {
+  evictedPid: number | null;
   instruction: Instruction;
   pageNumber: number;
   offset: number;

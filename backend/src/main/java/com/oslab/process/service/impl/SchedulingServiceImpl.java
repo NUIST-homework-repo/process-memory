@@ -38,7 +38,8 @@ public class SchedulingServiceImpl implements SchedulingService {
                 .map(algorithm -> run(inputs, algorithm, request.quantum())).toList();
     }
 
-    private ScheduleResult run(List<ProcessControlBlock> inputs, SchedulingAlgorithm algorithm, int quantum) {
+    @Override
+    public ScheduleResult run(List<ProcessControlBlock> inputs, SchedulingAlgorithm algorithm, int quantum) {
         SchedulingStrategy strategy = switch (algorithm) {
             case FCFS -> new FirstComeFirstServedStrategy();
             case SJF -> new ShortestJobFirstStrategy();
@@ -93,7 +94,7 @@ public class SchedulingServiceImpl implements SchedulingService {
         }
         var finished = processes.stream().map(Process::getPcb).toList();
         var metrics = new SimulationMetrics(finished, List.of());
-        long missed = finished.stream().filter(p -> p.getFinishTime() > p.getDeadline()).count();
+        long missed = finished.stream().filter(p -> p.getDeadline() != null && p.getFinishTime() > p.getDeadline()).count();
         return new ScheduleResult(algorithm, timeline, finished.stream().map(ScheduleResult.Completion::from).toList(),
                 metrics.getAverageTurnaroundTime(),
                 metrics.getAverageWeightedTurnaroundTime(), missed);

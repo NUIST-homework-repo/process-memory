@@ -9,11 +9,12 @@ import { downloadConfig, ImportDialog } from './ProcessConfig';
 import './style.css';
 import { Scheduling, ScheduleHelp } from './scheduling/Scheduling';
 import { Memory, MemoryHelp } from './memory/Memory';
+import { Integrated, IntegratedHelp } from './integrated/Integrated';
 
-const modules = { processes: '进程模拟', scheduling: '进程调度', memory: '内存管理' };
+const modules = { processes: '进程模拟', scheduling: '进程调度', memory: '内存管理', integrated: '集成模拟' };
 function currentModule(): keyof typeof modules {
   const hash = location.hash.slice(1);
-  return hash === 'scheduling' || hash === 'memory' ? hash : 'processes';
+  return hash === 'scheduling' || hash === 'memory' || hash === 'integrated' ? hash : 'processes';
 }
 
 const prompts = {
@@ -24,7 +25,7 @@ const prompts = {
   remove: ['移除进程', '该进程及其 PCB 将从本次模拟中移除。此操作无法撤销。', '确认移除'],
 };
 type Action = keyof typeof prompts;
-type Dialog = Action | 'help' | 'create' | 'info' | 'later' | 'ready' | 'blocked' | 'import';
+type Dialog = Action | 'help' | 'create' | 'info' | 'ready' | 'blocked' | 'import';
 
 function App() {
   const { view, request, refresh, error, setError, playing, setPlaying, speed, setSpeed, busy } = useSimulation();
@@ -104,6 +105,7 @@ function App() {
     if (!dialog) return null;
     switch (dialog) {
       case 'help':
+        if (page === 'integrated') return <IntegratedHelp close={close}/>;
         if (page === 'memory') return <MemoryHelp close={close}/>;
         if (page === 'scheduling') return <ScheduleHelp close={close}/>;
         return <Modal title="进程模拟说明" close={close}>
@@ -116,10 +118,6 @@ function App() {
           </div>
           <footer><button className="btn primary" onClick={close}>知道了</button></footer>
         </Modal>;
-      case 'later': return <Modal title="集成模拟" close={close}>
-        <p>集成模拟尚未开放，可先分别体验进程模拟、进程调度和内存管理。</p>
-        <footer><button className="btn primary" onClick={close}>返回</button></footer>
-      </Modal>;
       case 'import': return <ImportDialog count={processes.length} busy={busy} close={close} apply={importConfig}/>;
       case 'create': return <CreateDialog busy={busy} close={close} create={data => void act('', 'POST', data)}/>;
       case 'ready':
@@ -182,7 +180,6 @@ function App() {
           {Object.entries(modules).map(([key, name]) =>
             <button key={key} aria-current={page === key ? 'page' : undefined}
               onClick={() => { location.hash = key; }}>{name}</button>)}
-          <button onClick={() => open('later')}>集成模拟</button>
         </nav>
         <div className="tools flex items-center gap-3">
           <button aria-label={dark ? '切换浅色' : '切换深色'} onClick={() => setDark(!dark)}>{dark ? '浅色' : '深色'}</button>
@@ -193,6 +190,7 @@ function App() {
     </header>
     {visited.has('scheduling') && <Scheduling source={processes} visible={page === 'scheduling'} suspended={!!dialog}/>}
     {visited.has('memory') && <Memory visible={page === 'memory'} suspended={!!dialog}/>}
+    {visited.has('integrated') && <Integrated visible={page === 'integrated'} suspended={!!dialog}/>}
     {page === 'processes' && <main className="shell">
       <div className="toolbar">
         <div className="flex items-center gap-3">

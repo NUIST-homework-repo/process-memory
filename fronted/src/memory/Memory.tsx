@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal } from '../Modal';
+import { useRowScroll, useSequenceScroll } from '../useReplayScroll';
+import { useExperimentResult } from '../useExperimentResult';
 import { Editor } from './Editor';
 import { action, algorithms, example, explainVictim, percent, type Algorithm, type Experiment, type Result } from './model';
 import './memory.css';
@@ -50,20 +52,7 @@ function Mappings({ result, config, position }: Replay) {
   const hand = position === 0 && result.algorithm === 'CLOCK' ? 0 : step?.hand;
   const pages = [...new Set(result.steps.slice(0, position).map(s => s.access.pageNumber))].sort((a, b) => a - b);
   const released = position > result.steps.length;
-  const grid = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // 只滚动表格内部，避免长序列回放时把操作区推离屏幕。
-    grid.current?.querySelectorAll<HTMLElement>('.memory-scroll').forEach(container => {
-      const row = container.querySelector<HTMLElement>('tr.current');
-      if (!row) container.scrollTop = 0;
-      else {
-        const top = row.offsetTop - (container.querySelector('thead')?.offsetHeight ?? 0);
-        const bottom = row.offsetTop + row.offsetHeight - container.clientHeight;
-        if (top < container.scrollTop) container.scrollTop = top;
-        else if (bottom > container.scrollTop) container.scrollTop = bottom;
-      }
-    });
-  }, [position, result]);
+  const grid = useRowScroll(position, result);
   return <div className="memory-grid" ref={grid}>
     <section>
       <div className="panel-head"><h2>物理内存</h2><span className="muted text-sm">已用 {frames.length} / {config.frameCount} 个页框</span></div>
@@ -130,16 +119,7 @@ function Comparison({ results, algorithm, select }: {
 }
 
 function Sequence({ result, position, seek }: { result: Result; position: number; seek: (step: number) => void }) {
-  const strip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const node = strip.current;
-    if (!node) return;
-    const current = node.querySelector<HTMLElement>('[aria-current="step"]');
-    if (!current) node.scrollLeft = 0;
-    else if (current.offsetLeft < node.scrollLeft || current.offsetLeft + current.offsetWidth > node.scrollLeft + node.clientWidth) {
-      node.scrollLeft = current.offsetLeft - node.clientWidth / 3;
-    }
-  }, [position]);
+  const strip = useSequenceScroll(position);
   const faults = result.steps.slice(0, position).filter(s => s.access.pageFault).length;
   const count = Math.min(position, result.steps.length);
   return <section>
@@ -159,37 +139,14 @@ function Sequence({ result, position, seek }: { result: Result; position: number
 export function Memory({ visible, suspended }: { visible: boolean; suspended: boolean }) {
   const [config, setConfig] = useState(example);
   const [algorithm, setAlgorithm] = useState<Algorithm>('LRU');
-  const [results, setResults] = useState<Result[]>([]);
-  const [error, setError] = useState('');
+  const { data: results = [], error } = useExperimentResult<Result[]>(
+    '/api/memory/compare', config, '无法获取分页结果，请检查后端服务。');
   const [editing, setEditing] = useState(false);
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const result = results.find(r => r.algorithm === algorithm);
   const end = config.instructions.length + 1;
-  useEffect(() => {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort('timeout'), 15000);
-    async function compare() {
-      try {
-        const response = await fetch('/api/memory/compare', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(config), signal: controller.signal,
-        });
-        const data = await response.json();
-        if (controller.signal.aborted) return;
-        if (response.ok) setResults(data);
-        else setError(data.message || '请检查实验配置。');
-      } catch {
-        if (controller.signal.reason !== 'cancel') setError('无法获取分页结果，请检查后端服务。');
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-    void compare();
-    return () => { clearTimeout(timer); controller.abort('cancel'); };
-  }, [config]);
-
   useEffect(() => {
     if (!visible) setEditing(false);
     if (!visible || suspended || position === end) setPlaying(false);
@@ -209,8 +166,6 @@ export function Memory({ visible, suspended }: { visible: boolean; suspended: bo
   }
   function apply(next: Experiment) {
     setEditing(false);
-    setResults([]);
-    setError('');
     seek(0);
     setConfig(next);
   }

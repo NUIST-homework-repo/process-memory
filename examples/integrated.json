@@ -1,0 +1,30 @@
+{
+  "scheduling": "RR",
+  "replacement": "LRU",
+  "quantum": 2,
+  "pageSize": 1024,
+  "frameCount": 3,
+  "processes": [
+    {
+      "name": "数据处理", "arrivalTime": 0, "memoryMb": 2, "deadline": 12,
+      "instructions": [
+        { "type": "WRITE", "virtualAddress": 12 },
+        { "type": "READ", "virtualAddress": 1030 },
+        { "type": "READ", "virtualAddress": 12 },
+        { "type": "COMPUTE" },
+        { "type": "READ", "virtualAddress": 16 }
+      ]
+    },
+    {
+      "name": "文件读取", "arrivalTime": 1, "memoryMb": 1, "deadline": 9,
+      "instructions": [
+        { "type": "READ", "virtualAddress": 12 },
+        { "type": "READ", "virtualAddress": 2048 },
+        { "type": "READ", "virtualAddress": 32 },
+        { "type": "COMPUTE" },
+        { "type": "READ", "virtualAddress": 3080 },
+        { "type": "READ", "virtualAddress": 2048 }
+      ]
+    }
+  ]
+}
