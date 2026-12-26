@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { FormulaTip } from '../FormulaTip';
 import { Modal } from '../Modal';
 import { useRowScroll, useSequenceScroll } from '../useReplayScroll';
 import { useExperimentResult } from '../useExperimentResult';
@@ -100,10 +101,10 @@ function Comparison({ results, algorithm, select }: {
   const hits = results.filter(r => difference >= 0 && !r.steps[difference].access.pageFault);
   return <section className="memory-comparison">
     <div className="panel-head"><h2>算法对比</h2><span className="muted text-sm">完整序列 · {results[0].steps.length} 次访存</span></div>
-    <table><thead><tr><th>算法</th><th>缺页次数</th><th>缺页率</th><th>置换次数</th><th>写回次数</th></tr></thead>
+    <table><thead><tr><th>算法</th><th>缺页次数</th><th><FormulaTip formula="缺页率 = 缺页次数 ÷ 总访存次数 × 100%" detail="首次装入页面也计入缺页次数">缺页率</FormulaTip></th><th>置换次数</th><th>写回次数</th></tr></thead>
       <tbody>{results.map(r => <tr key={r.algorithm} className={algorithm === r.algorithm ? 'current' : ''}>
         <td><button className="link" aria-label={'查看 ' + algorithms[r.algorithm] + ' 结果'} onClick={() => select(r.algorithm)}>{algorithms[r.algorithm]}</button></td>
-        <td>{r.faultCount}</td><td>{percent(r.faultRate)}</td><td>{r.replacementCount}</td><td>{r.writeBackCount}</td>
+        <td>{r.faultCount}</td><td><FormulaTip formula="缺页率 = 缺页次数 ÷ 总访存次数 × 100%" detail={`${r.faultCount} ÷ ${r.steps.length} × 100% = ${percent(r.faultRate)}`}>{percent(r.faultRate)}</FormulaTip></td><td>{r.replacementCount}</td><td>{r.writeBackCount}</td>
       </tr>)}</tbody>
     </table>
     <p className="muted text-sm mt-3">{min === max
@@ -124,7 +125,7 @@ function Sequence({ result, position, seek }: { result: Result; position: number
   const count = Math.min(position, result.steps.length);
   return <section>
     <div className="panel-head"><h2>访存顺序</h2>
-      <span className="metrics">已访问 {count} / {result.steps.length} 次　缺页 {faults} 次{count > 0 && '（' + percent(faults / count) + '）'}</span></div>
+      <span className="metrics">已访问 {count} / {result.steps.length} 次　缺页 {faults} 次{count > 0 && <>（<FormulaTip formula="缺页率 = 已缺页次数 ÷ 已访存次数 × 100%" detail={`${faults} ÷ ${count} × 100% = ${percent(faults / count)}`}>{percent(faults / count)}</FormulaTip>）</>}</span></div>
     <div ref={strip} className="memory-sequence">
       {result.steps.map(({ access: a }, i) => <button key={i} onClick={() => seek(i + 1)}
         aria-current={position === i + 1 ? 'step' : undefined} aria-label={'第 ' + (i + 1) + ' 步，' + action(a.instruction) + '地址 ' + a.instruction.virtualAddress}>

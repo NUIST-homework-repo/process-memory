@@ -39,17 +39,6 @@
 .compare-row[aria-pressed=true] strong { font-weight: 600; color: var(--accent); }
 .compare-row:hover { background: var(--hover); }
 .late { color: var(--red); }
-.laxity-trigger { cursor: help; border-bottom: 1px dashed var(--muted); padding-bottom: 1px; }
-.laxity-tip {
-  position: fixed; z-index: 30; pointer-events: none;
-  transform: translate(-50%, calc(-100% - 8px));
-  display: flex; flex-direction: column; gap: 2px;
-  padding: 8px 10px; border-radius: 4px; white-space: nowrap;
-  background: var(--paper); color: var(--ink); border: 1px solid var(--border);
-  box-shadow: 0 4px 14px #0002; font-size: 12px; line-height: 1.5;
-}
-.laxity-tip strong { font-weight: 600; }
-.laxity-tip span { color: var(--muted); }
 .job-name { gap: 10px; max-width: 246px; white-space: normal; overflow-wrap: anywhere; }
 .job-name b { font-weight: 400; color: var(--muted); }
 dialog:has(.schedule-editor) { width: min(740px,94vw); }

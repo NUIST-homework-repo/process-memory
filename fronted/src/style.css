@@ -184,3 +184,15 @@ dialog .file-picker {
   .pcb-actions .btn { padding-inline: 4px; }
   .pcb-actions select { text-align: center; }
 }
+.formula-trigger { cursor: help; border-bottom: 1px dashed var(--muted); padding-bottom: 1px; }
+.formula-tip {
+  position: fixed; z-index: 30; pointer-events: none;
+  transform: translate(-50%, calc(-100% - 8px));
+  display: flex; flex-direction: column; gap: 2px;
+  max-width: calc(100vw - 16px);
+  padding: 8px 10px; border-radius: 4px; white-space: nowrap;
+  background: var(--paper); color: var(--ink); border: 1px solid var(--border);
+  box-shadow: 0 4px 14px #0002; font-size: 12px; font-weight: 400; line-height: 1.5; text-align: left;
+}
+.formula-tip strong { font-weight: 600; }
+.formula-tip span { color: var(--muted); }

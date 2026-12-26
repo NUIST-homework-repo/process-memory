@@ -1,3 +1,4 @@
+import { FormulaTip } from '../FormulaTip';
 import { action, algorithms as replacements, percent } from '../memory/model';
 import { algorithms as schedulers, sliceAt } from '../scheduling/model';
 import { pidLabel } from '../simulation';
@@ -124,7 +125,7 @@ export function Replay(props: ReplayProps & { seek: (value: number) => void }) {
     <section>
       <div className="panel-head"><h2>CPU 执行顺序</h2>
         <span className="metrics">时钟 <strong>{clock} / {steps.at(-1)!.endTime}</strong>　访存 {accesses.length} 次　缺页 {faults} 次
-          {accesses.length > 0 && '（' + percent(faults / accesses.length) + '）'}</span>
+          {accesses.length > 0 && <>（<FormulaTip formula="缺页率 = 缺页次数 ÷ 读写访存次数 × 100%" detail={`${faults} ÷ ${accesses.length} × 100% = ${percent(faults / accesses.length)}（不含计算指令）`}>{percent(faults / accesses.length)}</FormulaTip>）</>}</span>
       </div>
       <div className="memory-sequence" ref={strip}>
         {steps.map((step, i) => <button key={i} aria-current={position === i + 1 ? 'step' : undefined}

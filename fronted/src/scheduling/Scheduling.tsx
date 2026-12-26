@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { FormulaTip } from '../FormulaTip';
 import { Modal } from '../Modal';
 import { pidLabel, type PCB } from '../simulation';
 import { algorithms, example, sliceAt, type Algorithm, type Experiment, type Result } from './model';
@@ -23,7 +24,6 @@ function Comparison({ results, active, select }: {
 }
 
 function Details({ result, config, clock }: { result: Result; config: Experiment; clock: number }) {
-  const [tip, setTip] = useState<{ x: number; y: number; formula: string; detail: string }>();
   const active = sliceAt(result.timeline, clock);
   const used = useMemo(() => {
     const elapsed = config.processes.map(() => 0);
@@ -33,18 +33,6 @@ function Details({ result, config, clock }: { result: Result; config: Experiment
     }
     return elapsed;
   }, [config, result, clock]);
-  useEffect(() => { setTip(undefined); }, [result.algorithm]);
-  useEffect(() => {
-    if (!tip) return;
-    const hide = () => setTip(undefined);
-    window.addEventListener('scroll', hide, true);
-    return () => window.removeEventListener('scroll', hide, true);
-  }, [tip]);
-  function showTip(el: HTMLElement, detail: string) {
-    const rect = el.getBoundingClientRect();
-    const x = Math.min(Math.max(rect.left + rect.width / 2, 150), window.innerWidth - 150);
-    setTip({ x, y: rect.top, formula: '松弛度 = 截止时刻 − 当前时刻 − 剩余时间', detail });
-  }
   return <section className="panel schedule-details">
     <div className="panel-head">
       <h2>进程明细</h2>
@@ -53,14 +41,7 @@ function Details({ result, config, clock }: { result: Result; config: Experiment
     <div className="overflow-x-auto">
       <table><thead><tr><th>进程</th><th>当前状态</th><th>到达时刻</th><th>已运行 / 所需</th><th>截止时刻</th>
         {result.algorithm === 'LLF' && <th>
-          <span
-            className="laxity-trigger"
-            tabIndex={0}
-            onMouseEnter={e => showTip(e.currentTarget, '剩余时间 = 所需时间 − 已运行时间')}
-            onFocus={e => showTip(e.currentTarget, '剩余时间 = 所需时间 − 已运行时间')}
-            onMouseLeave={() => setTip(undefined)}
-            onBlur={() => setTip(undefined)}
-          >当前松弛度</span>
+          <FormulaTip formula="松弛度 = 截止时刻 − 当前时刻 − 剩余时间" detail="剩余时间 = 所需时间 − 已运行时间">当前松弛度</FormulaTip>
         </th>}
         <th>完成时刻</th><th>周转时间</th><th>带权周转时间</th></tr></thead>
         <tbody>{result.processes.map((p, i) => {
@@ -77,24 +58,13 @@ function Details({ result, config, clock }: { result: Result; config: Experiment
             <td data-label="到达时刻">{job.arrivalTime}</td><td data-label="已运行 / 所需">{used[i]} <span className="muted">/ {job.totalTime}</span></td>
             <td data-label="截止时刻">{job.deadline}</td>
             {result.algorithm === 'LLF' && <td data-label="当前松弛度">{done || state === 'pending' ? '—' :
-              <span
-                className="laxity-trigger"
-                tabIndex={0}
-                onMouseEnter={e => showTip(e.currentTarget, detail)}
-                onFocus={e => showTip(e.currentTarget, detail)}
-                onMouseLeave={() => setTip(undefined)}
-                onBlur={() => setTip(undefined)}
-              >{laxity}</span>}</td>}
+              <FormulaTip formula="松弛度 = 截止时刻 − 当前时刻 − 剩余时间" detail={detail}>{laxity}</FormulaTip>}</td>}
             <td data-label="完成时刻" className={late ? 'late' : ''}>{p.finishTime}{late && ' 超期'}</td>
             <td data-label="周转时间">{p.turnaroundTime}</td><td data-label="带权周转时间">{p.weightedTurnaroundTime.toFixed(2)}</td>
           </tr>;
         })}</tbody>
       </table>
     </div>
-    {tip && <div className="laxity-tip" role="tooltip" style={{ left: tip.x, top: tip.y }}>
-      <strong>{tip.formula}</strong>
-      <span>{tip.detail}</span>
-    </div>}
   </section>;
 }
 
