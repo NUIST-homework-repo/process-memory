@@ -155,8 +155,8 @@ export function Scheduling({ source, visible, suspended }: { source: PCB[]; visi
           <button key={key} aria-pressed={algorithm === key} title={algorithms[key][0]} onClick={() => select(key)}>{key}</button>)}
       </div>
       <div className="flex items-center gap-4">
-        <span className="muted text-sm">RR 时间片 {config.quantum} ticks</span>
-        <button className="btn" onClick={() => { setPlaying(false); setEditing(true); }}>配置实验</button>
+        {algorithm === 'RR' && <span className="muted text-sm">RR 时间片 {config.quantum} ticks</span>}
+        <button className="btn ml-auto" onClick={() => { setPlaying(false); setEditing(true); }}>配置实验</button>
       </div>
     </div>
     {result ? <>
