@@ -137,4 +137,38 @@ class ProcessTests {
                     """)).andExpect(status().isOk()).andExpect(jsonPath("$.processes[0].pid").value(1));
         mvc.perform(post(API + "/step").session(session)).andExpect(jsonPath("$.processes[0].runTime").value(1));
     }
+
+    @Test
+    void stepBackRestoresPreviousStateAndHistoryBounds() throws Exception {
+        assertThat(service.snapshot().canStepBack()).isFalse();
+        assertThatThrownBy(service::stepBack).isInstanceOf(SimulationException.class);
+
+        add(4);
+        var beforeStep = add(5);
+        var afterStep = service.step();
+        var afterBlock = service.block(1);
+        var afterWake = service.wake(1);
+        assertThat(afterWake.canStepBack()).isTrue();
+        assertThat(service.stepBack()).isEqualTo(afterBlock);
+        assertThat(service.stepBack()).isEqualTo(afterStep);
+        assertThat(service.stepBack()).isEqualTo(beforeStep);
+
+        var demo = service.demo();
+        assertThat(demo.canStepBack()).isTrue();
+        while (service.snapshot().canStepBack()) {
+            service.stepBack();
+        }
+        assertThat(service.snapshot().clock()).isZero();
+        assertThat(service.snapshot().canStepBack()).isFalse();
+        assertThat(service.snapshot().processes()).hasSize(5);
+
+        service.step();
+        assertThat(service.reset().canStepBack()).isFalse();
+
+        var session = new MockHttpSession();
+        mvc.perform(get(API).session(session)).andExpect(status().isOk()).andExpect(jsonPath("$.canStepBack").value(true));
+        mvc.perform(post(API + "/back").session(session)).andExpect(status().isOk()).andExpect(jsonPath("$.clock").value(14));
+        mvc.perform(post(API + "/reset").session(session)).andExpect(status().isOk()).andExpect(jsonPath("$.canStepBack").value(false));
+        mvc.perform(post(API + "/back").session(session)).andExpect(status().isConflict()).andExpect(jsonPath("$.message").exists());
+    }
 }

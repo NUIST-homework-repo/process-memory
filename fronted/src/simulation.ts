@@ -25,6 +25,7 @@ export type Simulation = {
   ready: number[];
   processes: PCB[];
   events: { clock: number; message: string }[];
+  canStepBack: boolean;
 };
 
 export const pidLabel = (pid: number) => 'P' + String(pid).padStart(2, '0');

@@ -24,7 +24,10 @@ public record SimulationView(
         List<Integer> ready,
 
         /** 最近的模拟事件，按记录顺序倒序排列，最新事件在最前面。 */
-        List<Event> events
+        List<Event> events,
+
+        /** 是否存在可回退的历史状态。 */
+        boolean canStepBack
 ) {
     /** 事件日志中的一条记录，用于追踪进程状态变化和模拟操作。 */
     public record Event(

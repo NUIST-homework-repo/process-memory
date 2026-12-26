@@ -54,6 +54,11 @@ public class ProcessController {
         return service.step();
     }
 
+    @PostMapping("/back")
+    public SimulationView stepBack() {
+        return service.stepBack();
+    }
+
     @PostMapping("/{pid}/block")
     public SimulationView block(@PathVariable int pid) {
         return service.block(pid);

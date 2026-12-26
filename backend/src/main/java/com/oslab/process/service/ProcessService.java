@@ -21,6 +21,9 @@ public interface ProcessService {
     /** 仅让占用 CPU 的进程执行一个 tick，处理完成与时间片切换。 */
     SimulationView step();
 
+    /** 回退到上一步操作前的状态。 */
+    SimulationView stepBack();
+
     /** 模拟运行中进程发出 I/O 请求，释放 CPU。 */
     SimulationView block(int pid);
 
