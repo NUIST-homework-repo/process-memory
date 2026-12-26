@@ -4,26 +4,17 @@
 
 ## 本地运行
 
-准备 JDK 17、Maven 和 Node.js。开发时使用 Node.js 24 和 npm。请在项目根目录打开两个终端，分别运行以下命令。
-
-**后端**
+准备 JDK 17、Maven 和 Node.js。首次运行先安装前端依赖，然后在项目根目录启动图形界面开发环境。
 
 ```sh
-cd backend
-mvn spring-boot:run
-```
-
-**前端**
-
-```sh
-cd fronted
-npm ci
-npm run dev
+cd fronted && npm ci
+cd ..
+make dev-gui
 ```
 
 打开 [进程模拟](http://127.0.0.1:3000/)、[进程调度](http://127.0.0.1:3000/#scheduling)、[内存管理](http://127.0.0.1:3000/#memory) 或 [集成模拟](http://127.0.0.1:3000/#integrated)。Rsbuild 将同源的 `/api` 请求转发到 `127.0.0.1:8080`。后端使用 Spring Boot 3.5.16，前端使用 React、TypeScript、Rsbuild 和 Tailwind CSS。
 
-如果 8080 已被占用，可在后端目录使用 `mvn spring-boot:run -Dspring-boot.run.arguments=--server.port=8081`，在前端目录使用 `BACKEND_API=http://127.0.0.1:8081 npm run dev`。
+`make dev-gui` 会同时启动后端和前端开发服务。结束时按 Ctrl+C。如果 8080 已被占用，可继续分别启动后端和前端，并按需配置后端端口与 `BACKEND_API`。
 
 四个模块都无需数据库。进程模拟的数据只保存在 Spring 的 HTTP 会话内存里。刷新页面会重新获取当前会话的快照，自动推进会暂停。会话过期或后端重启后会重新载入示例。同一个浏览器会话的标签页共享进程，请在一个标签页开启自动运行，避免重复推进。
 
