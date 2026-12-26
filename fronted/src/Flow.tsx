@@ -3,7 +3,7 @@ import { pidLabel, type Simulation, type PCB } from './simulation';
 type Props = { view: Simulation; inspect: (process: PCB) => void; showQueue: (type: "ready" | "blocked") => void };
 
 export function Flow({ view, inspect, showQueue }: Props) {
-  const { processes, ready, clock } = view;
+  const { processes, ready, clock, quantum } = view;
   const running = processes.find(p => p.state === 'RUNNING');
   const blocked = processes.filter(p => p.state === 'BLOCKED');
   const done = processes.filter(p => p.state === 'COMPLETED').length;
@@ -22,8 +22,9 @@ export function Flow({ view, inspect, showQueue }: Props) {
   return <section className="panel flow">
     <div className="panel-head">
       <h2>进程状态流转</h2>
-      <div className="metrics flex items-center">
-        模拟时钟 <strong>{clock}</strong> ticks
+      <div className="metrics flex flex-wrap items-center">
+        调度算法 <strong>RR 时间片轮转（{quantum} ticks）</strong>
+        <span className="divider"/>模拟时钟 <strong>{clock}</strong> ticks
         <span className="divider"/>已完成 <strong>{done} / {processes.length}</strong>
       </div>
     </div>
