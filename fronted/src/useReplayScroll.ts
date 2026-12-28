@@ -17,13 +17,14 @@ export function useSequenceScroll(position: number) {
 export function useRowScroll(position: number, result: object) {
   const grid = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // 只滚动表格内部，避免长序列回放时把操作区推离屏幕。
+    // 仅滚动容器内部，避免长序列回放时带动整个页面抖动。
     grid.current?.querySelectorAll<HTMLElement>('.memory-scroll').forEach(container => {
-      const row = container.querySelector<HTMLElement>('tr.current');
-      if (!row) container.scrollTop = 0;
+      const target = container.querySelector<HTMLElement>('tr.current, [data-current="true"]');
+      if (!target) container.scrollTop = 0;
       else {
-        const top = row.offsetTop - (container.querySelector('thead')?.offsetHeight ?? 0);
-        const bottom = row.offsetTop + row.offsetHeight - container.clientHeight;
+        const headerHeight = container.querySelector('thead')?.offsetHeight ?? 0;
+        const top = target.offsetTop - headerHeight;
+        const bottom = target.offsetTop + target.offsetHeight - container.clientHeight;
         if (top < container.scrollTop) container.scrollTop = top;
         else if (bottom > container.scrollTop) container.scrollTop = bottom;
       }

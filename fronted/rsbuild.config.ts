@@ -4,7 +4,7 @@ import { pluginTailwindcss } from '@rsbuild/plugin-tailwindcss';
 
 export default defineConfig({
   plugins: [pluginReact(), pluginTailwindcss()],
-  html: { title: '进程模拟 · OS Lab', template: './index.html' },
+  html: { title: '进程生命周期 · 内核视界', template: './index.html' },
   server: {
     host: '127.0.0.1',
     port: 3000,
